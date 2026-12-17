@@ -50,6 +50,22 @@
               `.ml-nav` / `.ml-main` / `.ml-side` / `.ml-tagbar`。 -->
       <template v-if="kind === 'sfx'">
         <nav class="ml-nav ml-nav-packs">
+          <!-- ⚠️ 类型导航必须在音效页也渲染：原来它只在通用分支的 `.ml-nav` 里，切到音效后
+               整条没了 ⇒ 点进去就退不回视频 / 贴纸 / 字体。设计口径：并进左列顶部（`.ml-kindnav`）。 -->
+          <div class="ml-kindnav">
+            <button
+              v-for="t in TABS"
+              :key="t.key"
+              class="ml-tab"
+              :class="{ on: kind === t.key }"
+              :title="t.hint"
+              @click="switchKind(t.key)"
+            >
+              <Icon :name="t.icon" :size="15" class="ml-ico" />
+              <span class="ml-lab">{{ t.label }}</span>
+              <span class="ml-cnt">{{ counts[t.key] }}</span>
+            </button>
+          </div>
           <button
             v-for="p in sfxPacks"
             :key="p.id"
@@ -1613,6 +1629,10 @@ onBeforeUnmount(() => {
    ⚠️ 大类（一级）与小类（二级）都是中间那栏的 chips（`.ml-tagbar`，贴纸同款），
      音效组是中间那栏的行列表，变体在右栏（`.ml-side` 复用，尺寸与贴纸页一致）。 */
 .ml-nav-packs { width:176px; gap:6px; }
+/* 音效页左列顶部的类型导航（TABS）：从音效页切回视频/贴纸/字体的唯一入口。
+   ⚠️ 通用分支的 `.ml-nav` 在 `kind === 'sfx'` 时不渲染 —— 别再把它当成共有结构。 */
+.ml-kindnav { display:flex; flex-direction:column; gap:4px;
+  padding-bottom:8px; margin-bottom:2px; border-bottom:1px solid var(--line); }
 
 /* 库卡片：图标 + 名字/数量 + （导入包的）删除钮。竖排、矮，一屏能放十几个。 */
 .ml-pack-card {

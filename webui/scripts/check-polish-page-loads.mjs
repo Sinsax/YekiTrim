@@ -227,12 +227,13 @@ writeFileSync(out, Buffer.from(shot.result.data, 'base64'))
       if (!clicked) { problems.push('素材库没有「' + sheet + '」页签'); continue }
       await sleep(1800)
       const alive = await ev(
-        "(function(){return {nav:!!document.querySelector('.ml-nav'),grid:!!document.querySelector('.ml-grid'),empty:!!document.querySelector('.ml-main p.empty'),cells:document.querySelectorAll('.ml-cell').length}})()",
+        "(function(){return {nav:!!document.querySelector('.ml-nav'),grid:!!document.querySelector('.ml-grid'),empty:!!document.querySelector('.ml-main p.empty'),sfx:!!document.querySelector('.ml-sfx-cards'),sfxEmpty:!!document.querySelector('.ml-main .ml-side-empty'),cells:document.querySelectorAll('.ml-cell').length,tabs:document.querySelectorAll('.ml-tab').length}})()",
       )
       // 空库（本机没有视频/贴纸/字体）时渲染的是 `.empty` 而不是 `.ml-grid` —— 那**不是**"整块没了"。
-      // 只有 nav 也没有、或既没 grid 也没 empty 才算组件被卸掉。
-      if (!alive || !alive.nav || !(alive.grid || alive.empty)) {
-        problems.push('切到「' + sheet + '」后素材库整块没了（nav=' + (alive && alive.nav) + ' grid=' + (alive && alive.grid) + ' cells=' + (alive && alive.cells) + '）')
+      // 音效页走独立三栏布局：内容区是 `.ml-sfx-cards`（无包时 `.ml-main .ml-side-empty`），不是 `.ml-grid`。
+      // ⚠️ 点完每个页签后 `.ml-tab` 还必须正好 4 个：音效页曾整条丢掉类型导航 ⇒ 点进去退不回来（2026-12-18 修）。
+      if (!alive || !alive.nav || !(alive.grid || alive.empty || alive.sfx || alive.sfxEmpty) || alive.tabs !== 4) {
+        problems.push('切到「' + sheet + '」后素材库异常（nav=' + (alive && alive.nav) + ' grid=' + (alive && alive.grid) + ' sfx=' + (alive && alive.sfx) + ' tabs=' + (alive && alive.tabs) + ' cells=' + (alive && alive.cells) + '）')
       }
       const fresh = exceptions.slice(mark).concat(consoleErrors.slice(mark))
       if (fresh.length) problems.push('切到「' + sheet + '」时抛错：' + fresh.slice(0, 2).join(' | '))
