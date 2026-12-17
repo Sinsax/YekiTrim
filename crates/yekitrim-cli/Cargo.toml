@@ -6,6 +6,10 @@ rust-version.workspace = true
 description = "YekiTrim CLI 入口（clap 命令；服务端在 yekitrim-server crate，二进制名 yekitrim）"
 authors = ["Sinsax"]
 license = "Apache-2.0"
+# bare `cargo run` 的默认入口（本 crate 还有 `yekitrim-tray` 这个 bin）。
+# 没这一行时，workspace 里有 xtask / yekitrim / yekitrim-tray 三个 bin，cargo 会报
+# `could not determine which binary to run`。
+default-run = "yekitrim"
 
 [[bin]]
 name = "yekitrim"
