@@ -2585,16 +2585,20 @@ fn link_or_copy(src: &Path, dst: &Path) {
         );
         assert!(dev.len() >= 2, "候选里还得留着打包位置那条兜底：{dev:?}");
 
-        // **发布包**：新位 `<程序目录>/runtime` 排第一（2026-10-09 由 `tools/` 改来）
+        // **发布包**：新位 `<程序目录>/app/runtime` 排第一（2026-11-27 目录收敛 v2 由 `<程序目录>/runtime` 改来）
         let pkg = translator_candidates_for(Path::new("C:/app/yekitrim.exe"));
         assert_eq!(
             pkg.first(),
-            Some(&PathBuf::from("C:/app/runtime/polish-to-dhampir.mjs")),
-            "发布包必须先找 <程序目录>/runtime：{:?}",
+            Some(&PathBuf::from("C:/app/app/runtime/polish-to-dhampir.mjs")),
+            "发布包必须先找 <程序目录>/app/runtime：{:?}",
             pkg.first()
         );
-        // ⚠️ **老位必须仍在候选里**（存量安装升级时 `<程序目录>/tools/` 那份还在）——
+        // ⚠️ **老位必须仍在候选里**（存量安装升级时 `<程序目录>/runtime`、`<程序目录>/tools/` 那份还在）——
         // 少了它，装过老版本的机器升级后**找不到转译器、出片直接报错**。
+        assert!(
+            pkg.contains(&PathBuf::from("C:/app/runtime/polish-to-dhampir.mjs")),
+            "老位置 <程序目录>/runtime 必须留作回落：{pkg:?}"
+        );
         assert!(
             pkg.contains(&PathBuf::from("C:/app/tools/polish-to-dhampir.mjs")),
             "老位置 <程序目录>/tools 必须留作回落：{pkg:?}"
@@ -2603,13 +2607,16 @@ fn link_or_copy(src: &Path, dst: &Path) {
         // "用哪一份"要可预期（这条曾经踩过：旧副本排第一、静默生效四天）。
         let new_idx = pkg
             .iter()
-            .position(|p| p == Path::new("C:/app/runtime/polish-to-dhampir.mjs"));
+            .position(|p| p == Path::new("C:/app/app/runtime/polish-to-dhampir.mjs"));
         let old_idx = pkg
+            .iter()
+            .position(|p| p == Path::new("C:/app/runtime/polish-to-dhampir.mjs"));
+        let tools_idx = pkg
             .iter()
             .position(|p| p == Path::new("C:/app/tools/polish-to-dhampir.mjs"));
         assert!(
-            new_idx < old_idx,
-            "runtime/ 必须排在 tools/ 之前（新位优先）：{pkg:?}"
+            new_idx < old_idx && old_idx < tools_idx,
+            "app/runtime 必须排在新老位之前（新位优先）：{pkg:?}"
         );
     }
 }

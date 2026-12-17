@@ -112,7 +112,12 @@ function levelChoices(key) {
   const set = new Set(levelsFor(key))
   if (!set.size) for (const v of LEVEL_VOCAB) set.add(v)
   const cur = rowOf(key).reasoning
-  if (cur) set.add(String(cur))
+  if (cur) {
+    const s = String(cur)
+    // ⚠️ 能力面（levelOptions）对「关不掉」的模型已把 `off` 摘掉 —— 不能因为默认值 / 旧配置里的
+    //    `off` 又把它加回候选（不然 can_disable:false / only_reasoning 的模型照样能「关」）。
+    if (!(s === 'off' && !set.has('off'))) set.add(s)
+  }
   const order = LEVEL_VOCAB.filter((v) => set.has(v))
   const extra = [...set].filter((v) => !LEVEL_VOCAB.includes(v))
   return order.concat(extra)
@@ -121,8 +126,9 @@ function levelChoices(key) {
  *  ⚠️ 该模型**关不掉**思考时（候选里没有 `off`）不能装作"已选关" —— 显示第一档。 */
 function levelOf(key) {
   const v = rowOf(key).reasoning
-  if (v) return String(v)
   const cs = levelChoices(key)
+  // 只有在候选里才当已选（被能力面排除的 off 不能装作选中）；否则显示第一档。
+  if (v && cs.includes(String(v))) return String(v)
   if (cs.includes('off')) return 'off'
   return cs[0] || 'off'
 }

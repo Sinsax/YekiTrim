@@ -591,6 +591,8 @@ iframe.preview { width:100%; height:75vh; border:0; border-radius:12px; backgrou
 
 @media (max-width:1000px) {
   .cols-main, .cols-2 { grid-template-columns:1fr; }
+  /* 小屏单列：grid 子项默认 min-width:auto，会被视频的固有宽度撑开 ⇒ .main 横向溢出（QA F-02）。 */
+  .cols-main > * { min-width:0; }
 }
 
 /* ---------- 移动壳（≤760px）：侧栏变左侧抽屉，主区占满宽度 ----------
@@ -814,4 +816,6 @@ input[type="range"]:active::-webkit-slider-thumb { transform:scale(1.25); box-sh
   body::before { animation:none; }
   .brand-logo::before { animation:none; }
   .rdot, .red-dot { animation:none; }
+  /* 循环涟漪只播 1 次后没有 fill-mode，会回落到基态 opacity:1 的永久实心环 —— 直接藏掉。 */
+  .cc-icon::after, .stage-row.active .stage-dot::after { animation:none !important; opacity:0; }
 }

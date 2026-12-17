@@ -207,6 +207,15 @@ pub(super) async fn polish_project_get_impl(
 ) -> ApiResult {
     let dir = q.get("dir").ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 dir"))?;
     let path = validated_project_dir(dir)?;
+    // 还没初始化 polish 是**正常前置条件**（新建项目、点精修初始化之前）：回 400（与 subtitles 同一句），
+    // 不是 500「加载失败」。load_project 的 not found 文案会带出服务器绝对路径，也别原样透给客户端。
+    let toml_exists = {
+        let p = path.join("polish.toml");
+        tokio::task::spawn_blocking(move || p.exists()).await.unwrap_or(false)
+    };
+    if !toml_exists {
+        return Err(err(StatusCode::BAD_REQUEST, "目录未初始化 polish"));
+    }
     let cfg = yekitrim_polish::project::load_project(&path).map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, format!("加载失败: {e}")))?;
     let mut value = serde_json::to_value(&cfg).unwrap_or_default();
     // preview=1: 附加预览渲染所需的计算字段（sticker_map / 竖屏检测 / 响度曲线）
@@ -1628,6 +1637,23 @@ async fn pacing_report_is_readable_and_stays_unapplied() {
     assert_eq!(res.status(), StatusCode::OK, "坏报告不许让整个工程读不出来");
     let v: serde_json::Value = body_json(res).await;
     assert_eq!(v.get("_pacing"), Some(&serde_json::Value::Null), "坏文件按没有处理");
+}
+
+/// QA-01（2026-12-18）：未初始化 polish 的目录上 GET /api/polish/project 应当 400（与 subtitles 同一句），
+/// 不是 500「加载失败」（那会把正常前置条件说成服务器错误，还带出绝对路径）。
+#[tokio::test]
+async fn polish_project_get_uninitialized_is_400_not_500() {
+    let app = crate::api::test_support::test_app().await;
+    let dir = app.root.to_string_lossy().replace('\\', "/");
+    let req = app
+        .req("GET", &format!("/polish/project?dir={dir}"))
+        .body(Body::empty())
+        .unwrap();
+    let res = app.call(req).await;
+    assert_eq!(res.status(), StatusCode::BAD_REQUEST, "未初始化应是正常前置条件（400），不是 500");
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(text.contains("目录未初始化 polish"), "{text}");
 }
 
 }

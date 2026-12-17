@@ -271,11 +271,14 @@ pub(super) fn data_events_create_impl(ws: &Workspace, body: &CreateEventBody) ->
     let mut ranges: Vec<yekitrim_core::types::EventRange> = Vec::new();
     if !body.ranges.is_empty() {
         for r in &body.ranges {
-            if let (Some(rs), Some(re)) = (r.start_sec, r.end_sec) {
-                if re > rs {
-                    ranges.push(yekitrim_core::types::EventRange::new(rs, re));
-                }
+            let (Some(rs), Some(re)) = (r.start_sec, r.end_sec) else {
+                return Err(err(StatusCode::BAD_REQUEST, "ranges 每段都要有 start_sec 与 end_sec"));
+            };
+            // ⚠️ 负数要先挡住：它本来能过 `re > rs`，随后被 `sec_to_ts_value` 的 max(0) 钳成 0–0 零长事件。
+            if !rs.is_finite() || !re.is_finite() || rs < 0.0 || re <= rs {
+                return Err(err(StatusCode::BAD_REQUEST, "ranges 每段都要满足 0 <= start_sec < end_sec"));
             }
+            ranges.push(yekitrim_core::types::EventRange::new(rs, re));
         }
         ranges.sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap_or(std::cmp::Ordering::Equal));
         // ⚠️ **重叠/相接的段必须并掉**再落盘：手工标段时两行可以互相压住（项目 12 那条 4 段片段
@@ -295,6 +298,10 @@ pub(super) fn data_events_create_impl(ws: &Workspace, body: &CreateEventBody) ->
             ranges.iter().map(|r| r.end).fold(f64::MIN, f64::max),
         )
     };
+    // 顶层 start_sec/end_sec 的负数同样先挡住（否则同样会被钳成 0–0）。
+    if start_sec < 0.0 || end_sec < 0.0 {
+        return Err(err(StatusCode::BAD_REQUEST, "时间不能为负"));
+    }
     if end_sec <= start_sec {
         return Err(err(StatusCode::BAD_REQUEST, "结尾必须大于开头"));
     }
@@ -942,6 +949,37 @@ async fn create_event_body_is_typed_and_names_the_field() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(text.contains("标题不能为空"), "多余字段被忽略，于是走原有校验：{text}");
+}
+
+/// QA-02（2026-12-18）：非法 ranges 不能静默回退 0–10 秒；负时间不能钳成 0–0。
+#[tokio::test]
+async fn create_event_rejects_invalid_ranges_and_negative_time() {
+    let t = test_app().await;
+    let uri = "/project-data/events?project=1";
+
+    // 唯一一段 start>end：以前被静默丢掉后回退到默认 0–10s
+    let (status, text) = call_json(&t, "POST", uri, serde_json::json!({
+        "label": "qa-bad-range", "ranges": [{"start_sec": 5, "end_sec": 1}]
+    })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "非法 ranges 必须 400：{text}");
+
+    // 负时间：以前先通过 end>start 再被钳成 0–0
+    let (status, text) = call_json(&t, "POST", uri, serde_json::json!({
+        "label": "qa-negative", "start_sec": -5, "end_sec": -1
+    })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "负时间必须 400：{text}");
+
+    // ranges 每段缺 end_sec
+    let (status, text) = call_json(&t, "POST", uri, serde_json::json!({
+        "label": "qa-missing-end", "ranges": [{"start_sec": 1}]
+    })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "ranges 缺字段必须 400：{text}");
+
+    // 合法 ranges 仍然 200
+    let (status, text) = call_json(&t, "POST", uri, serde_json::json!({
+        "label": "qa-good-range", "ranges": [{"start_sec": 1, "end_sec": 2}]
+    })).await;
+    assert_eq!(status, StatusCode::OK, "合法 ranges 应当成功：{text}");
 }
 
 }

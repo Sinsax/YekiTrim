@@ -87,7 +87,7 @@ ok(hasHeight('.body', 192), '① 正文区写死 .body{height:192px}（列表/�
 // ---------------------------------------------------------------------------
 // ③ 换值才清更深（重选同一个值保留）
 // ---------------------------------------------------------------------------
-const keepSamePack = (s) => /if \(name === props\.pack\)/.test(body(s, 'function pickPack('))
+const keepSamePack = (s) => /if \(name === effPack\.value\)/.test(body(s, 'function pickPack('))
 const keepSameTag = (s) => /if \(next !== props\.tag\)/.test(body(s, 'function pickTag('))
 ok(keepSamePack(src), '③ 重选同一个包 ⇒ 早退（更深的选择保留）；换包才清 sticker_tag/name/source')
 ok(/\{ keyword: name, sticker_tag: null, name: null, source: null \}/.test(body(src, 'function pickPack(')),
@@ -96,7 +96,7 @@ ok(keepSameTag(src) && /sticker_tag: next \|\| null, name: null, source: null/.t
   '③ 换分类才清 name/source；「全部（不限）」⇒ sticker_tag 清空（next 为空串时写 null）')
 {
   // [自证] 去掉早退 ⇒ 判据翻面
-  const m = src.replace("if (name === props.pack) { edit.value = 'tag'; return }", '')
+  const m = src.replace("if (name === effPack.value) { edit.value = 'tag'; return }", '')
   ok(m !== src, '③ [自证] 变异锚点还在（pickPack 的同值早退）')
   ok(!keepSamePack(m), '③ [自证] 去掉早退后判据翻面')
 }

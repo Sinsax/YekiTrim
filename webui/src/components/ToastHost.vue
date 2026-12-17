@@ -23,12 +23,16 @@
 <script setup>
 import { toastState } from '../stores/toast'
 
-// Leave 时先把 toast 钉在当前位置再脱离文档流（.toast-leave-active 是 position:absolute）：
-// 否则 flex 列会把脱离流的唯一子项摆到列首，关闭的瞬间会跳一下。
-// 宽度也钉住，免得绝对定位后的 shrink-to-fit 把换行文案挤窄。
+// Leave 时先把 toast 钉在当前位置再脱离文档流（.toast-leave-active 是 position:fixed）：
+// 否则 flex 列会把脱离流的唯一子项摆到列首，关闭的瞬间会跳一下。宽度也钉住，免得
+// shrink-to-fit 把换行文案挤窄。
+// ⚠️ 必须用**视口坐标**（fixed），不是相对父容器的 top：≤760px 时 .toast-wrap 改成 bottom
+//    锚定，离开项 absolute 后父容器会塌缩 —— 相对父容器的 top 会让离开项下跳约 47px、甚至跌出视口。
 function pinLeavingToast(el) {
   const rect = el.getBoundingClientRect()
-  el.style.top = `${rect.top - el.parentElement.getBoundingClientRect().top}px`
+  el.style.left = `${rect.left}px`
+  el.style.top = `${rect.top}px`
+  el.style.right = 'auto'
   el.style.width = `${rect.width}px`
 }
 </script>
@@ -43,8 +47,10 @@ function pinLeavingToast(el) {
 .toast-leave-active { transition:opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out); }
 .toast-enter-from { opacity:0; transform:translateY(-6px); }
 .toast-leave-to { opacity:0; transform:translateY(-6px) scale(.98); }
-/* 离开项脱离文档流 → 剩余项立即上移，走 .toast-move 的位移过渡（top/width 由 before-leave 钉住） */
-.toast-leave-active { position:absolute; right:0; }
+/* 离开项脱离文档流 → 剩余项立即上移，走 .toast-move 的位移过渡。
+   ⚠️ 必须 fixed + 视口坐标（left/top/width 由 before-leave 钉住）：窄屏 wrap 是 bottom 锚定、
+   高度会塌缩，用父容器坐标会下跳。 */
+.toast-leave-active { position:fixed; pointer-events:none; }
 @media (prefers-reduced-motion: reduce) {
   .toast-move, .toast-enter-active, .toast-leave-active { transition:none; }
 }

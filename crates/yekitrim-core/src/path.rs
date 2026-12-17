@@ -57,7 +57,15 @@ pub fn app_dir_in(program: &Path) -> PathBuf {
 /// 可能的位置，实测出过"模型管理说没下载、转写却一直在用"。
 pub fn data_dir() -> PathBuf {
     let override_dir = std::env::var_os(DATA_DIR_ENV).map(PathBuf::from);
-    data_dir_in(override_dir.as_deref(), &program_dir())
+    let dir = data_dir_in(override_dir.as_deref(), &program_dir());
+    // ⚠️ `--data-dir target/xxx` 这类**相对**覆盖值必须在这里绝对化：否则所有派生路径
+    //    （tenant_root / projects_root_effective）都是相对的，前端再把它交给
+    //    `/api/fs/list` 时会**相对租户根再拼一遍** → 400（QA F-01，2026-12-18）。
+    if dir.is_absolute() {
+        dir
+    } else {
+        std::path::absolute(&dir).unwrap_or(dir)
+    }
 }
 
 /// [`data_dir`] 的可注入版本（单测用：不碰环境变量，edition 2024 下 `set_var` 是 unsafe）。

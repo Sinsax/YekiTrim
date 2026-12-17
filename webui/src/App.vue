@@ -81,7 +81,7 @@
       <!-- 换页进场：**只做透明度**，不加 transform ——
            `transform` 会给 position:fixed 的后代造出新的包含块（`.to-top`/浮层会瞬间错位）。
            用两个内容相同的 keyframes 交替触发，是因为同一个动画名重复赋值不会重播。 -->
-      <main class="content" :class="animClass">
+      <main ref="contentRef" class="content" :class="animClass">
         <!-- 按**项目 id** 做 key：同一步骤下换项目时 route record 相同，vue-router 会复用组件实例，
              setup/onMounted 不再执行 —— 于是整页还停在旧项目（只有面包屑变了），
              而预处理器保存时用的是**新** pid，会把 A 的字幕写进 B（用户实测"两个项目会串"）。
@@ -150,6 +150,9 @@ const paletteOpen = ref(false)
 const modKeyLabel = /Mac|iPhone|iPad|iPod/i.test((navigator.platform || '') + ' ' + (navigator.userAgent || '')) ? '⌘K' : 'Ctrl+K'
 /** `.main` 是独立滚动容器：回到顶部要滚它，不是 window */
 const mainRef = ref(null)
+/** `.content` 的内容高度会随异步数据变化 —— ResizeObserver 用它来重算阅读进度 */
+const contentRef = ref(null)
+let contentRO = null
 const showTop = ref(false)
 /** 阅读进度 0~1（吸顶栏底边那条细线）与"已经滚离页顶"（吸顶栏加投影） */
 const scrollProgress = ref(0)
@@ -157,14 +160,29 @@ const crumbsScrolled = ref(false)
 /** 换页进场的 class 在 a/b 两档间交替（见模板注释） */
 const animClass = ref('')
 
+function updateScrollProgress(el = mainRef.value) {
+  if (!el) return
+  const max = el.scrollHeight - el.clientHeight
+  scrollProgress.value = max > 0 ? Math.min(1, Math.max(0, el.scrollTop / max)) : 0
+}
 function onMainScroll(e) {
   const el = e.target
   const top = el.scrollTop
   showTop.value = top > 480
   crumbsScrolled.value = top > 6
-  const max = el.scrollHeight - el.clientHeight
-  scrollProgress.value = max > 0 ? Math.min(1, Math.max(0, top / max)) : 0
+  updateScrollProgress(el)
 }
+// 内容异步变高/变矮时 scroll 事件不会触发 —— 没有它进度条会停在按旧 scrollHeight 算的百分比。
+watch(contentRef, (el) => {
+  contentRO?.disconnect()
+  contentRO = null
+  if (!el) return
+  updateScrollProgress()
+  if (typeof ResizeObserver !== 'undefined') {
+    contentRO = new ResizeObserver(() => updateScrollProgress())
+    contentRO.observe(el)
+  }
+}, { flush: 'post' })
 function scrollTop() {
   mainRef.value?.scrollTo({ top: 0, behavior: 'smooth' })
 }
@@ -327,6 +345,8 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  contentRO?.disconnect()
+  contentRO = null
   window.removeEventListener('keydown', onShellKeydown)
   if (wideScreen.removeEventListener) wideScreen.removeEventListener('change', onWideScreen)
   else if (wideScreen.removeListener) wideScreen.removeListener(onWideScreen)
