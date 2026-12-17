@@ -114,6 +114,11 @@
   - 任务行「卡住」提示与「被推迟的后处理」（`pendingProcess`）的口径见 §⑧.6。
 - `ModelList`：⚠️ 下载 **admin-only**（服务端 403），而它挂在**人人可见的首页**检查项里 —— 按钮必须按 `isAdmin()` 门控。
 - `LogConsole`：**挂载连 SSE、卸载断**，只在设置页 `monitor` 挂；颜色走 tokens。`AppModal`/`AppDialog`/`ToastHost` —— **别再手搓弹窗**。
+- `CommandPalette` / `ToastHost`（v10 进出场过渡）：`CommandPalette` 用 `<Transition name="cmdk">` 包 `.cmdk-mask`，
+  `cmdk-*` 过渡类取代旧 `cmdk-in` keyframes（两者改同一个 transform 会打架）；`ToastHost` 用 `<TransitionGroup name="toast">`，
+  `before-leave` 钉住 top/width、leave-active `position:absolute` 让剩余项走 `toast-move`；scoped `.toast{animation:none}` 压掉 app.css 的 toast-in。
+- `AppEmptyState` / `UiEmpty`（v10）：图标 halo + `es-rise*` / `uempty-*` 入场（scoped），props/emit 接口未变；
+  `PolishView` 的 `loading` 换成 `polish-skeleton` + `UiSkeleton` 的结构化骨架（不要占用 `right-col` / `side-tabs` 等判据锚点类）。
 - `ServerDirPicker`：进下一级用 `{dir, enter}`、**路径由服务端拼**。
   ⚠ `update:dir`（onMounted 也发）要**清已选文件**；外部改 `startDir` 要跟着 browse。
   ⚠ **`projectFile` prop 默认须空（opt-in）**，弹出用 `ServerFileBrowser`（细节 ⑥）。

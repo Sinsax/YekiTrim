@@ -1,58 +1,60 @@
 <template>
   <Teleport to="body">
-    <div v-if="show" class="cmdk-mask" @click.self="close">
-      <div
-        ref="rootRef"
-        class="cmdk"
-        role="dialog"
-        aria-modal="true"
-        aria-label="快速跳转"
-        tabindex="-1"
-      >
-        <div class="cmdk-head">
-          <Icon name="search" :size="15" />
-          <input
-            ref="inputRef"
-            v-model="q"
-            class="cmdk-input"
-            type="text"
-            placeholder="跳到项目或页面…"
-            autocomplete="off"
-            spellcheck="false"
-            aria-label="搜索项目或页面"
-            @keydown.down.prevent="move(1)"
-            @keydown.up.prevent="move(-1)"
-            @keydown.enter.prevent="go(active)"
-          >
-          <UiKbd label="Esc" />
-        </div>
+    <Transition name="cmdk">
+      <div v-if="show" class="cmdk-mask" @click.self="close">
+        <div
+          ref="rootRef"
+          class="cmdk"
+          role="dialog"
+          aria-modal="true"
+          aria-label="快速跳转"
+          tabindex="-1"
+        >
+          <div class="cmdk-head">
+            <Icon name="search" :size="15" />
+            <input
+              ref="inputRef"
+              v-model="q"
+              class="cmdk-input"
+              type="text"
+              placeholder="跳到项目或页面…"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="搜索项目或页面"
+              @keydown.down.prevent="move(1)"
+              @keydown.up.prevent="move(-1)"
+              @keydown.enter.prevent="go(active)"
+            >
+            <UiKbd label="Esc" />
+          </div>
 
-        <div class="cmdk-list" role="listbox">
-          <button
-            v-for="(it, i) in list"
-            :key="it.key"
-            type="button"
-            role="option"
-            :aria-selected="i === active ? 'true' : 'false'"
-            class="cmdk-item"
-            :class="{ on: i === active }"
-            @mousemove="active = i"
-            @click="go(i)"
-          >
-            <Icon :name="it.icon" :size="14" class="cmdk-ic" />
-            <span class="cmdk-label">{{ it.label }}</span>
-            <span v-if="it.hint" class="cmdk-hint">{{ it.hint }}</span>
-          </button>
-          <div v-if="!list.length" class="cmdk-empty">没有匹配项</div>
-        </div>
+          <div class="cmdk-list" role="listbox">
+            <button
+              v-for="(it, i) in list"
+              :key="it.key"
+              type="button"
+              role="option"
+              :aria-selected="i === active ? 'true' : 'false'"
+              class="cmdk-item"
+              :class="{ on: i === active }"
+              @mousemove="active = i"
+              @click="go(i)"
+            >
+              <Icon :name="it.icon" :size="14" class="cmdk-ic" />
+              <span class="cmdk-label">{{ it.label }}</span>
+              <span v-if="it.hint" class="cmdk-hint">{{ it.hint }}</span>
+            </button>
+            <div v-if="!list.length" class="cmdk-empty">没有匹配项</div>
+          </div>
 
-        <div class="cmdk-foot">
-          <span><UiKbd label="↑" /><UiKbd label="↓" /> 选择</span>
-          <span><UiKbd label="Enter" /> 打开</span>
-          <span><UiKbd label="Esc" /> 关闭</span>
+          <div class="cmdk-foot">
+            <span><UiKbd label="↑" /><UiKbd label="↓" /> 选择</span>
+            <span><UiKbd label="Enter" /> 打开</span>
+            <span><UiKbd label="Esc" /> 关闭</span>
+          </div>
         </div>
       </div>
-    </div>
+    </Transition>
   </Teleport>
 </template>
 
@@ -161,8 +163,17 @@ useOverlay({
   display:flex; align-items:flex-start; justify-content:center; padding:12vh 16px 16px; }
 .cmdk { width:min(560px,100%); max-height:min(60vh,520px); display:flex; flex-direction:column;
   background:var(--card); border:1px solid var(--line); border-radius:var(--r-lg);
-  box-shadow:var(--e-3); overflow:hidden; animation:cmdk-in var(--dur-base) var(--ease); }
-@keyframes cmdk-in { from { opacity:0; transform:translateY(-8px) scale(.99); } to { opacity:1; transform:none; } }
+  box-shadow:var(--e-3); overflow:hidden; }
+/* 开关过渡：<Transition name="cmdk"> 的类挂在 .cmdk-mask 上；遮罩淡入淡出，
+   面板跟着同一组类做透明度 + 位移（原来的 cmdk-in 关键帧已删，
+   否则 animation 与 transition 同时改 transform 会打架）。 */
+.cmdk-enter-active { transition:opacity var(--dur-base) var(--ease-out); }
+.cmdk-leave-active { transition:opacity var(--dur-fast) var(--ease); pointer-events:none; }
+.cmdk-enter-from, .cmdk-leave-to { opacity:0; }
+.cmdk-enter-active .cmdk { transition:opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out); }
+.cmdk-leave-active .cmdk { transition:opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.cmdk-enter-from .cmdk { opacity:0; transform:translateY(-8px) scale(.99); }
+.cmdk-leave-to .cmdk { opacity:0; transform:translateY(-6px) scale(.99); }
 .cmdk-head { display:flex; align-items:center; gap:8px; padding:12px 14px;
   border-bottom:1px solid var(--line-soft); color:var(--ink-faint); }
 .cmdk-input { flex:1; min-width:0; border:none; background:none; outline:none;
@@ -185,5 +196,8 @@ useOverlay({
   .cmdk-mask { padding:8vh 10px 10px; }
   .cmdk-foot { display:none; }
 }
-@media (prefers-reduced-motion: reduce) { .cmdk { animation:none; } }
+@media (prefers-reduced-motion: reduce) {
+  .cmdk-enter-active, .cmdk-leave-active,
+  .cmdk-enter-active .cmdk, .cmdk-leave-active .cmdk { transition:none; }
+}
 </style>

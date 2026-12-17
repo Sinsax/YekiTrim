@@ -38,7 +38,10 @@ input, select { font-family:inherit; }
   *, *::before, *::after {
     animation-duration:.01ms !important;
     animation-iteration-count:1 !important;
+    /* 延迟也清零：stagger 的 45ms 递延叠起来最多 495ms，只压时长（backwards 填充）会让内容藏半秒 */
+    animation-delay:0ms !important;
     transition-duration:.01ms !important;
+    transition-delay:0ms !important;
     scroll-behavior:auto !important;
   }
 }
@@ -61,7 +64,7 @@ body::after { content:''; position:fixed; inset:0; pointer-events:none; z-index:
   font-size:var(--fs-base); font-weight:var(--fw-medium); line-height:1.4;
   transition:color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
              background-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease),
-             transform var(--dur-fast) var(--ease); }
+             transform var(--dur-fast) var(--ease), filter var(--dur-fast) var(--ease); }
 .btn:hover { border-color:var(--main); color:var(--pink-text); background:var(--main-soft); }
 /* 按压反馈：按下去轻微缩小，松开回弹 —— 让「点了没反应」的疑问在 120ms 内消失 */
 .btn:not(:disabled):active { transform:scale(.97); }
@@ -174,8 +177,12 @@ button:disabled { opacity:.45; cursor:not-allowed; }
 
 /* ---------- 项目卡（sakura:71-110） ---------- */
 .pcard { position:relative; background:var(--card); border:1px solid var(--line); border-radius:var(--r);
-  padding:22px 22px 18px; box-shadow:var(--shadow); transition:all .18s; cursor:pointer; overflow:hidden; }
+  padding:22px 22px 18px; box-shadow:var(--shadow); cursor:pointer; overflow:hidden;
+  transition:box-shadow var(--dur-base) var(--ease), transform var(--dur-base) var(--ease),
+             border-color var(--dur-base) var(--ease), background-color var(--dur-base) var(--ease); }
 .pcard:hover { box-shadow:var(--shadow-hover); transform:translateY(-3px); }
+/* 按压落回 1px（不是回 0）：给出「按下去了」的瞬间反馈，松手再回到 hover 的 -3px。 */
+.pcard:active { transform:translateY(-1px) scale(.995); }
 .pcard::before { content:'✦'; position:absolute; top:14px; right:18px; font-size:14px; color:var(--main-glow); }
 .pcard.active { border-color:var(--main); box-shadow:0 0 0 2px var(--main-soft),var(--shadow); }
 .pcard.dim { opacity:.35; filter:grayscale(.6); }
@@ -218,9 +225,11 @@ button:disabled { opacity:.45; cursor:not-allowed; }
 
 /* ---------- 表单 ---------- */
 input, textarea, select { width:100%; background:var(--card); border:1px solid var(--line); border-radius:var(--r-sm);
-  padding:7px 11px; font-size:13px; color:var(--ink); outline:none; }
+  padding:7px 11px; font-size:13px; color:var(--ink); outline:none;
+  transition:border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease),
+             background-color var(--dur-fast) var(--ease); }
 input:focus, textarea:focus, select:focus { border-color:var(--main); box-shadow:0 0 0 3px var(--main-soft); }
-input[type="checkbox"] { width:auto; accent-color:var(--main); cursor:pointer; }
+input[type="checkbox"], input[type="radio"] { width:auto; accent-color:var(--main); cursor:pointer; }
 /* 滑块：不能继承文本框那套卡片底/边框（上面那条通用外观只适合文本类控件）；
    轨道/拇指也按设计基准来——Chromium 默认会画一条近黑的轨道，在奶油底上很重。
    轨道取 .progress 同款 `--bg-soft`，拇指取主色 + 卡片色描边。 */
@@ -251,7 +260,9 @@ label { font-size:12px; color:var(--ink-dim); display:block; margin-bottom:4px; 
 summary { cursor:pointer; }
 .card summary { font-weight:700; }
 .details-card { border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:6px; background:var(--card); }
-.details-card summary { cursor:pointer; list-style:none; display:flex; align-items:center; gap:10px; font-weight:700; }
+.details-card summary { cursor:pointer; list-style:none; display:flex; align-items:center; gap:10px; font-weight:700;
+  transition:color var(--dur-fast) var(--ease); }
+.details-card summary:hover { color:var(--pink-text); }
 .details-card[open] { background:var(--bg-soft); }
 .evbody { margin-top:8px; padding-top:8px; border-top:1px dashed var(--line-soft); }
 .switch { width:30px; height:17px; border-radius:var(--r-full); background:var(--line); position:relative; transition:.2s; cursor:pointer; flex:none; }
@@ -284,8 +295,11 @@ summary { cursor:pointer; }
 .tab.on::after, .tab.active::after { content:''; position:absolute; left:0; right:0; bottom:-1px; height:2px;
   border-radius:2px 2px 0 0; background:var(--main); }
 .tab-btn { padding:7px 16px; border-radius:var(--r-full); border:1px solid var(--line); background:var(--card);
-  color:var(--ink-dim); font-size:13px; cursor:pointer; text-decoration:none; display:inline-block; }
+  color:var(--ink-dim); font-size:13px; cursor:pointer; text-decoration:none; display:inline-block;
+  transition:background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+             border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .tab-btn:hover { background:var(--bg-soft); color:var(--ink); }
+.tab-btn:not(.router-link-active):not(.active):active { transform:scale(.97); }
 .tab-btn.router-link-active, .tab-btn.active { background:linear-gradient(135deg,var(--action-bg),var(--action-bg-deep)); color:var(--on-action); border:none; font-weight:600; }
 
 /* ---------- 表格 ---------- */
@@ -382,7 +396,9 @@ iframe.preview { width:100%; height:75vh; border:0; border-radius:12px; backgrou
 .wiz-srcs { display:flex; gap:8px; flex-wrap:wrap; margin:12px 0 0; }
 .wiz-src { flex:1; min-width:140px; display:flex; align-items:center; justify-content:center; gap:7px;
   padding:8px 12px; border:1.5px solid var(--line); border-radius:var(--r-sm); cursor:pointer;
-  transition:.15s; background:var(--card); color:var(--ink-dim); }
+ transition:border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease),
+            color var(--dur-fast) var(--ease);
+ background:var(--card); color:var(--ink-dim); }
 .wiz-src:hover { border-color:var(--main); color:var(--ink); }
 .wiz-src b { font-size:12.5px; color:inherit; }
 .wiz-src.on { border-color:var(--main); background:var(--main-soft); color:var(--main-deep); }
@@ -479,7 +495,9 @@ iframe.preview { width:100%; height:75vh; border:0; border-radius:12px; backgrou
 .brand-sub { font-size:10px; color:var(--ink-faint); letter-spacing:.14em; }
 .newproj { margin:2px 10px 6px; padding:9px 12px; border-radius:var(--r-sm); border:1.5px dashed var(--main);
   color:var(--pink-text); font-size:13px; font-weight:600; cursor:pointer; display:flex; align-items:center;
-  gap:8px; justify-content:center; background:var(--main-soft); transition:.15s; flex:none; }
+ gap:8px; justify-content:center; background:var(--main-soft); flex:none;
+ transition:box-shadow var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease),
+            border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease); }
 .newproj:hover { box-shadow:var(--shadow-pink); transform:translateY(-1px); }
 .side-filter { margin:0 10px 6px; position:relative; flex:none; }
 .side-filter input { width:100%; padding:6px 10px; border-radius:var(--r-sm); border:1px solid var(--line);
@@ -489,7 +507,8 @@ iframe.preview { width:100%; height:75vh; border:0; border-radius:12px; backgrou
 .side-cap { font-size:10px; letter-spacing:.12em; color:var(--ink-faint); padding:6px 8px 4px; }
 .proj-head { display:flex; align-items:center; gap:8px; padding:8px; border-radius:var(--r-sm); cursor:pointer; transition:.15s; }
 .proj-head:hover { background:var(--bg-soft); }
-.proj-head .tw { font-size:10px; color:var(--ink-faint); transition:.2s; width:10px; flex:none; }
+.proj-head .tw { font-size:10px; color:var(--ink-faint); width:10px; flex:none;
+ transition:transform var(--dur-base) var(--ease), color var(--dur-fast) var(--ease); }
 .proj.open .proj-head .tw { transform:rotate(90deg); }
 /* min-width:0 让 flex 项真正可收缩：否则长项目名会顶开整行（text-overflow 不生效）；
    basis 用 auto（而非 flex:1 的 0%），长名与长来源标签按比例截断，不会互相挤没 */
@@ -666,7 +685,7 @@ body::before {
   transform var(--dur-base) var(--ease), background-color var(--dur-base) var(--ease); }
 .card.is-clickable:hover { box-shadow:var(--e-2), inset 0 1px 0 var(--sheen); border-color:var(--main-glow);
   transform:translateY(-2px); }
-.card.is-clickable:active { transform:translateY(0); box-shadow:var(--e-1); }
+.card.is-clickable:active { transform:translateY(0) scale(.995); box-shadow:var(--e-1); }
 
 /* ---------- 按钮：主按钮扫光 + 全体按压反馈 ----------
    扫光用 `z-index:-1` 的伪元素 + `isolation:isolate` —— 它画在按钮**自己的底色之上、
@@ -685,7 +704,7 @@ body::before {
 .btn:not(.btn-primary):not(:disabled):hover { box-shadow:var(--e-1); transform:translateY(-1px); }
 .mini-btn { transition:color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
   background-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease),
-  box-shadow var(--dur-fast) var(--ease); }
+  box-shadow var(--dur-fast) var(--ease), filter var(--dur-fast) var(--ease); }
 .mini-btn:not(:disabled):active { transform:scale(.96); }
 
 /* ---------- 分段控件 / 页签：选中项弹一下，下划线从左长出来 ---------- */

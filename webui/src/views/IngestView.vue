@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div class="stagger">
     <!-- 一级文案按术语表用「采集」；旧词「入库」进副标题（docs/plan/webui-simplification-2026-11.md） -->
     <UiPageHeader title="采集" description="入库 · 录播姬录完自动变项目">
       <template #actions>

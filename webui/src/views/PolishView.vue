@@ -24,7 +24,61 @@
     </div>
 
     <template v-else>
-      <div v-if="loading" class="card"><div class="skeleton"></div></div>
+      <!-- 加载骨架：按编辑器真实结构铺（片段条 → 左预览 + 右设置 → 时间轴），
+           加载完成时不从一小块占位突兀换形。⚠️ 结构类用 sk-*；
+           不要占用 `.right-col` / `.side-tabs` 等 check-layout-invariants 的锚点类名。 -->
+      <div v-if="loading" class="polish-skeleton" role="status" aria-label="正在加载精修编辑器">
+        <div class="card sk-frag">
+          <div class="sk-frag-row">
+            <div v-for="i in 4" :key="i" class="sk-frag-card">
+              <UiSkeleton variant="block" :height="36" />
+            </div>
+            <div class="sk-frag-side"><UiSkeleton variant="line" :height="22" /></div>
+          </div>
+        </div>
+
+        <div class="grid cols-main edit-grid polish-grid mt-16">
+          <div class="card sk-editor">
+            <div class="sk-head"><UiSkeleton variant="line" :height="15" /></div>
+            <div class="sk-preview">
+              <div class="sk-props">
+                <UiSkeleton variant="line" :count="4" :height="12" />
+                <UiSkeleton variant="block" :height="72" />
+              </div>
+              <div class="sk-stage">
+                <UiSkeleton variant="block" :height="260" />
+                <UiSkeleton variant="line" :height="18" />
+              </div>
+            </div>
+          </div>
+
+          <div class="card sk-settings">
+            <div class="sk-tabs">
+              <div v-for="i in 3" :key="i" class="sk-tab"><UiSkeleton variant="line" :height="24" /></div>
+            </div>
+            <div class="sk-group">
+              <UiSkeleton variant="line" :height="12" />
+              <UiSkeleton variant="line" :count="2" :height="26" />
+            </div>
+            <div class="sk-group">
+              <UiSkeleton variant="line" :height="12" />
+              <UiSkeleton variant="line" :count="3" :height="22" />
+            </div>
+            <div class="sk-group">
+              <UiSkeleton variant="line" :height="12" />
+              <UiSkeleton variant="line" :count="2" :height="26" />
+            </div>
+          </div>
+        </div>
+
+        <div class="card sk-timeline mt-16">
+          <div class="sk-head sk-timeline-head">
+            <div class="sk-title"><UiSkeleton variant="line" :height="16" /></div>
+            <div class="sk-meta"><UiSkeleton variant="line" :height="16" /></div>
+          </div>
+          <UiSkeleton variant="line" :count="7" :height="26" />
+        </div>
+      </div>
 
       <!-- 片段配置读不到、手上又**没有**可用数据 → 错误卡，**必须排在下一条「未初始化」前面**。
            以前读失败会让 ready 停在 false，渲染出来就是「未初始化精修项目」+ 一颗「初始化」按钮 ——
@@ -824,6 +878,7 @@ import { confirmDialog } from '../stores/dialog'
 import { ui, toggleFragOpen, setCrumbTail } from '../stores/ui'
 import Icon from '../components/Icon.vue'
 import UiPageHeader from '../components/ui/UiPageHeader.vue'
+import UiSkeleton from '../components/ui/UiSkeleton.vue'
 
 import AppModal from '../components/AppModal.vue'
 import PolishPreview from '../components/PolishPreview.vue'
@@ -3439,6 +3494,24 @@ onUnmounted(() => {
    LLM 剪辑参数块、紧凑片段条、贴纸来源选择器、产物体 */
 /* 两栏各取自然高度（右栏不跟着预览拉长）；时间轴在下一行整行铺开 —— 它的横向空间
    不再被右栏吃掉（刻度/泳道多出约 300px），编辑手感与刻度精度都更好 */
+/* ── 精修页加载骨架：按编辑器真实结构铺（片段条 / 预览 + 右栏 / 时间轴） ──
+   颜色与波动来自 app.css 的 .skeleton 双主题 token；这里只排结构、不写色值。
+   ⚠️ 不要用 .right-col / .side-tabs 这类 check-layout-invariants 的锚点类名。 */
+.polish-skeleton { display:flex; flex-direction:column; }
+.sk-frag { padding:8px 10px; }
+.sk-frag-row { display:flex; align-items:center; gap:var(--s-2); }
+.sk-frag-card { flex:1 1 0; min-width:0; max-width:132px; }
+.sk-frag-side { flex:none; width:112px; margin-left:auto; }
+.sk-head { margin-bottom:var(--s-2); }
+.sk-preview { display:flex; gap:12px; align-items:stretch; margin-top:var(--s-2); }
+.sk-props { flex:none; width:232px; display:flex; flex-direction:column; gap:var(--s-2); }
+.sk-stage { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:10px; }
+.sk-tabs { display:flex; gap:6px; }
+.sk-tab { flex:1 1 0; min-width:0; }
+.sk-group { display:flex; flex-direction:column; gap:var(--s-2); margin-top:14px; }
+.sk-timeline-head { display:flex; align-items:center; justify-content:space-between; gap:var(--s-2); }
+.sk-title { width:160px; max-width:40%; }
+.sk-meta { width:92px; max-width:24%; }
 .edit-grid { align-items:stretch; }
 /* 右栏那一列：两块卡片上下常驻（`min-width:0` 让内部的长控件能正常收缩，不被 grid 顶宽） */
 /* 右栏：**与左栏（预览）等高**（用户口径）。grid 是 stretch，卡片撑满行高、内容超出在卡内滚动

@@ -86,6 +86,13 @@
      `position:fixed` 的后代（`.page-anchors` / `.fx-menu`），父级带 transform 的那 0.4 秒它们会错位。
   ⚠️ 改 class 字面量前先看判据：`check-layout-invariants` 数的是 `class="ov-wall"` **恰好 1 次**
   （连注释里再写一遍都会把判据打红）。
+- **v10 动效收口（2026-12-18）**：把动效预算从「装饰」转到「反馈 + 状态」。
+  ① 全局 `prefers-reduced-motion` 连 **delay 一起清零**（只压 duration 时 `.stagger` 的 45ms
+     递延仍会让内容先藏最多 495ms）；② 不写 `transition:all` / 省略属性的 `transition:.15s`
+     （`.pcard` 已显式到 box-shadow/transform/border-color/background-color，`wiz-src`/`newproj`/`proj-head .tw` 同理）；
+     ③ 交互反馈：按钮/页签/可点卡片 `:active` 按压，input/select/textarea 边框+光晕过渡，
+     `details-card summary:hover` 变 `--pink-text`；④ 组件级过渡写在各自 scoped
+     （`CommandPalette` 的 `cmdk-*`、`ToastHost` 的 `toast-*`、空态的 `es-rise*`/`uempty-*`）—— **别再回 app.css**。
 
 ## 验证
 

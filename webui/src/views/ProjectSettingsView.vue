@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div class="stagger">
     <!-- 项目信息 + 危险操作（原先在首页项目表里，首页改版后挪到这里） -->
     <div class="card mb-12">
       <div class="row spread mb-8">

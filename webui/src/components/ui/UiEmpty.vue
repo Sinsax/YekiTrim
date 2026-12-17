@@ -25,17 +25,30 @@ defineProps({
 </script>
 
 <style scoped>
-.uempty { display:flex; flex-direction:column; align-items:center; gap:6px;
-  padding:var(--s-7) var(--s-4); text-align:center; }
+.uempty { position:relative; isolation:isolate; display:flex; flex-direction:column; align-items:center; gap:6px;
+  padding:var(--s-7) var(--s-4); text-align:center;
+  animation:uempty-rise var(--dur-lg) var(--ease-out) backwards; }
 .uempty.inline { padding:var(--s-5) var(--s-3); }
-.uempty-ic { display:flex; align-items:center; justify-content:center; width:48px; height:48px;
+.uempty-ic { position:relative; display:flex; align-items:center; justify-content:center; width:48px; height:48px;
   margin-bottom:var(--s-2); border-radius:var(--r-full);
-  background:var(--main-soft); color:var(--pink-text); box-shadow:0 0 0 6px var(--surface-2); }
+  background:var(--main-soft); color:var(--pink-text); box-shadow:0 0 0 6px var(--surface-2);
+  --ue-halo:var(--main-glow);
+  transition:transform var(--dur-base) var(--ease), box-shadow var(--dur-base) var(--ease); }
+/* 图标 halo（tone 跟着图标走）：--ue-halo 在 .t-ok/.t-warn 里换色，暗色也是成对的 token */
+.uempty-ic::before { content:''; position:absolute; inset:-20px; z-index:-1; border-radius:50%;
+  background:radial-gradient(circle, var(--ue-halo), transparent 70%); opacity:.75; pointer-events:none;
+  animation:uempty-halo-in var(--dur-xl) var(--ease-out) backwards;
+  transition:opacity var(--dur-base) var(--ease), transform var(--dur-base) var(--ease); }
 .uempty.inline .uempty-ic { width:34px; height:34px; margin-bottom:2px; box-shadow:0 0 0 4px var(--surface-2); }
-.uempty-ic.t-ok { background:var(--green-soft); color:var(--green-deep); }
-.uempty-ic.t-warn { background:var(--amber-soft); color:var(--amber-deep); }
+.uempty.inline .uempty-ic::before { inset:-14px; }
+.uempty-ic.t-ok { background:var(--green-soft); color:var(--green-deep); --ue-halo:var(--green-soft); }
+.uempty-ic.t-warn { background:var(--amber-soft); color:var(--amber-deep); --ue-halo:var(--amber-soft); }
+.uempty:hover .uempty-ic, .uempty:focus-within .uempty-ic { transform:translateY(-1px) scale(1.04); }
+.uempty:hover .uempty-ic::before, .uempty:focus-within .uempty-ic::before { opacity:1; transform:scale(1.14); }
 .uempty-title { font-size:var(--fs-md); font-weight:var(--fw-semi); color:var(--ink); }
 .uempty.inline .uempty-title { font-size:var(--fs-base); }
 .uempty-desc { margin:0; max-width:44ch; font-size:var(--fs-sm); line-height:1.6; color:var(--ink-dim); }
 .uempty-actions { display:flex; gap:var(--s-2); justify-content:center; flex-wrap:wrap; margin-top:var(--s-3); }
+@keyframes uempty-rise { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+@keyframes uempty-halo-in { from { opacity:0; transform:scale(.72); } to { opacity:.75; transform:none; } }
 </style>

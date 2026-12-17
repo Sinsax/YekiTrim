@@ -31,32 +31,80 @@ defineEmits(['primary', 'secondary'])
 
 <style scoped>
 .empty-state {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   max-width: 560px;
   margin: 36px auto;
   padding: 30px 28px;
   text-align: center;
+  animation: es-rise var(--dur-lg) var(--ease-out) backwards;
+  transition: border-color var(--dur-base) var(--ease), box-shadow var(--dur-base) var(--ease);
 }
+/* 顶部一抹橙瞳柔光：先把视线引到图标，再落到标题（z-index:-1 后垫在内容之下、卡片底图之上） */
+.empty-state::before {
+  content: '';
+  position: absolute;
+  inset: -96px 10% auto;
+  height: 240px;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--main-glow), transparent 76%);
+  opacity: .55;
+  pointer-events: none;
+  transition: opacity var(--dur-base) var(--ease), transform var(--dur-base) var(--ease);
+}
+.empty-state:hover, .empty-state:focus-within {
+  border-color: var(--line-strong);
+  box-shadow: var(--e-2), inset 0 1px 0 var(--sheen);
+}
+.empty-state:hover::before, .empty-state:focus-within::before { opacity: .82; transform: scale(1.06); }
 .es-icon {
-  width: 48px;
-  height: 48px;
-  margin: 0 auto 12px;
+  position: relative;
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 14px;
   border-radius: var(--r-full);
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--main-soft);
   color: var(--pink-text);
-  box-shadow: 0 0 0 6px var(--bg-soft);
+  box-shadow: 0 0 0 6px var(--bg-soft), var(--e-1);
+  transition: transform var(--dur-base) var(--ease), box-shadow var(--dur-base) var(--ease);
+}
+/* 图标 halo：外环之外再垫一圈橙瞳柔光，空态的视觉焦点落在图标上 */
+.es-icon::before {
+  content: '';
+  position: absolute;
+  inset: -22px;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--main-glow), transparent 70%);
+  opacity: .7;
+  pointer-events: none;
+  animation: es-halo-in var(--dur-xl) var(--ease-out) backwards;
+  transition: opacity var(--dur-base) var(--ease), transform var(--dur-base) var(--ease);
+}
+.empty-state:hover .es-icon, .empty-state:focus-within .es-icon {
+  transform: translateY(-1px) scale(1.04);
+  box-shadow: 0 0 0 6px var(--bg-soft), var(--shadow-glow);
+}
+.empty-state:hover .es-icon::before, .empty-state:focus-within .es-icon::before {
+  opacity: 1;
+  transform: scale(1.12);
 }
 /* 标题用 --ink 而不是 --main-deep：空态是"页面状态"，不是品牌强调；
    橙色标题在暗色底上反而会跟主按钮抢注意力。 */
-.es-title { display: block; font-size: 15px; font-weight: 650; color: var(--ink); }
-.es-desc { margin: 8px auto 0; max-width: 42ch; color: var(--ink-dim); font-size: 12.5px; line-height: 1.7; }
+.es-title { display: block; font-size: var(--fs-lg); font-weight: var(--fw-semi); color: var(--ink); line-height: 1.4; }
+.es-desc { margin: 8px auto 0; max-width: 42ch; color: var(--ink-dim); font-size: var(--fs-base); line-height: 1.7; }
 .es-actions {
   display: flex;
   gap: 8px;
   justify-content: center;
   flex-wrap: wrap;
-  margin-top: 16px;
+  margin-top: 18px;
 }
+@keyframes es-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes es-halo-in { from { opacity: 0; transform: scale(.72); } to { opacity: .7; transform: none; } }
 </style>
