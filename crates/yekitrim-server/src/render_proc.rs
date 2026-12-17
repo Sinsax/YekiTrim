@@ -234,10 +234,10 @@ mod tests {
     #[test]
     fn only_our_render_processes_are_recognized() {
         // 三个条件都认才放行：是我们的程序 + 子命令是 polish + 动作是 render/cover。
-        assert!(is_our_render(r"F:\para\Code\YekiTrim\target\debug\yekitrim.exe polish render F:\a\b"));
+        assert!(is_our_render(r"F:\Sinsa\Code\YekiTrim\target\debug\yekitrim.exe polish render F:\a\b"));
         assert!(is_our_render(r"/usr/bin/yekitrim polish cover /srv/a"));
         // 别的程序 / 别的子命令都不认
-        assert!(!is_our_render(r"F:\para\Code\YekiTrim\target\debug\yekitrim.exe server"));
+        assert!(!is_our_render(r"F:\Sinsa\Code\YekiTrim\target\debug\yekitrim.exe server"));
         assert!(!is_our_render(r"C:\Program Files\SomeBrowser\browser.exe --headless"));
         // 缺任一个条件都不认
         assert!(!is_our_render(r"/usr/bin/yekitrim render /srv/a"));

@@ -1,5 +1,5 @@
 <template>
-  <div class="wb-root">
+  <div class="wb-root stagger">
     <div class="page-head wb-head">
       <!-- 页标题在吸顶上下文栏里（`App.vue` 的 `<h1>首页</h1>`）：这里只留一句引导语，
            不再重复同名标题（原来是「首页」上下各一遍，占掉两行垂直空间）。 -->
@@ -1442,7 +1442,12 @@ watch(() => route.name, (to, from) => {
 .wb-lead { margin:0; font-size:13px; color:var(--ink-dim); }
 /* 概览 + 继续上次：同一行（左动作 / 右读数 / 右端主按钮）。
    ⚠️ 别再拆回两张卡：用户口径"合并为同一行"（2026-11-13）。 */
-.wb-top { display:flex; align-items:center; gap:var(--s-5); flex-wrap:wrap; }
+.wb-top { display:flex; align-items:center; gap:var(--s-5); flex-wrap:wrap;
+  position:relative; overflow:hidden; isolation:isolate; }
+/* v9：整页最该被点的那张卡 —— 左侧一团橙瞳柔光（装饰层，z-index:-1 压在卡面之上、内容之下） */
+.wb-top::after { content:''; position:absolute; left:-70px; top:-90px; width:280px; height:280px; z-index:-1;
+  border-radius:50%; pointer-events:none; opacity:.75;
+  background:radial-gradient(circle, var(--main-glow) 0%, transparent 66%); }
 .wb-top-continue {
   display:flex; align-items:center; gap:12px; min-width:0; flex:1 1 300px;
   text-decoration:none; color:inherit; transition:transform .15s;
@@ -1456,9 +1461,16 @@ watch(() => route.name, (to, from) => {
   .wb-top-stats { margin-left:0; width:100%; gap:var(--s-3); justify-content:space-between; }
 }
 .cc-icon {
-  width:32px; height:32px; flex:none; border-radius:var(--r-full);
+  position:relative; width:32px; height:32px; flex:none; border-radius:var(--r-full);
   display:flex; align-items:center; justify-content:center;
   background:var(--main-soft); color:var(--pink-text);
+}
+/* v9：播放键外圈一圈向外扩散的涟漪 —— 不用动画也在，只是"这里可以继续"的呼吸提示 */
+.cc-icon::after { content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+  border:1.5px solid var(--main); animation:ring-pulse 2.4s var(--ease-out) infinite; }
+@keyframes ring-pulse {
+  0%   { transform:scale(1); opacity:.5; }
+  70%, 100% { transform:scale(1.6); opacity:0; }
 }
 .cc-body { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:2px; }
 /* 项目名是主信息（--ink），"下一步"才是辅助（muted）。原来整条标题都用 --main-deep，
@@ -1697,15 +1709,20 @@ watch(() => route.name, (to, from) => {
 /* ── 添加录像：左选来源 / 右填参数（与设置页同一套两栏手感） ── */
 .add-split { display:grid; grid-template-columns:196px minmax(0,1fr); gap:var(--s-5); align-items:start; }
 .add-nav { display:flex; flex-direction:column; gap:2px; }
-.add-nav-item { display:flex; align-items:flex-start; gap:9px; padding:8px 10px; text-align:left;
+.add-nav-item { position:relative; display:flex; align-items:flex-start; gap:9px; padding:8px 10px; text-align:left;
   border:1px solid transparent; border-radius:var(--r-sm); background:none; cursor:pointer;
-  color:var(--ink-dim); transition:background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+  color:var(--ink-dim); transition:background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+  border-color var(--dur-fast) var(--ease); }
 .add-nav-item > svg { flex:none; margin-top:2px; }
 .add-nav-body { display:flex; flex-direction:column; gap:1px; min-width:0; }
 .add-nav-body b { font-size:var(--fs-base); font-weight:var(--fw-medium); }
 .add-nav-body span { font-size:var(--fs-xs); color:var(--ink-faint); line-height:1.4; }
 .add-nav-item:hover { background:var(--surface-2); color:var(--ink); }
 .add-nav-item.on { background:var(--main-soft); border-color:var(--main-glow); color:var(--ink); }
+/* v9：选中的来源左侧长出一条主色强调条（与侧栏当前项目同一套"焦点落点"语言） */
+.add-nav-item.on::before { content:''; position:absolute; left:0; top:7px; bottom:7px; width:3px;
+  border-radius:0 var(--r-full) var(--r-full) 0; background:var(--main);
+  animation:accent-grow var(--dur-slow) var(--ease-out) backwards; }
 .add-nav-item.on b { color:var(--pink-text); font-weight:var(--fw-semi); }
 .add-nav-item.off { opacity:.7; }
 /* 三个来源面板**必须同一高度**：切换来源时卡片高度乱跳是很明显的观感问题。
@@ -1713,6 +1730,8 @@ watch(() => route.name, (to, from) => {
 .add-body { min-width:0; display:flex; flex-direction:column;
   height:min(520px, 64vh); min-height:400px; }
 .add-body > * { flex:1 1 auto; min-height:0; }
+/* v9：换来源 = 原地换内容 —— 淡入 + 4px 上浮（`v-if` 换的是整块，所以进场动画天然只在切换时播） */
+.add-body > * { animation:pane-in var(--dur-base) var(--ease-out) backwards; }
 /* 右栏只放一个来源的表单，宽度铺满 */
 
 @media (max-width:1000px) {

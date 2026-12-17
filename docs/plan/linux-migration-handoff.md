@@ -125,7 +125,7 @@ node tools/polish-to-dhampir.mjs <clip 目录> --out /tmp/p.doc.json    # 转译
 | python | `.workbuddy/gates.mjs` 里写了 `C:/Users/para/.dsh/.../python.exe` | 用 `python3`（§2 ① 的清单就是等价物） |
 | 字体 | 脚本里写死 `C:/Windows/Fonts/msyh.ttc` | 换 Noto/思源等中文字体路径；**产品路径不用管**（我们的 Rust 自己解析，`polish doctor` 打印它选的那份） |
 | Chrome | `check-*.mjs` 里按 `where chrome` 找 | 找 `google-chrome` / `chromium`（代码里已有 Linux 分支；**黄金帧模式不需要 Chrome** ✓） |
-| 底座产物目录 | 我们曾只找 `out/`，而底座默认出 `dist/dhampir-*` | **已修**（`crates/xtask/src/main.rs::newest_dhampir_dist` 先取 `dist/` 最新那份）；里面还留了一个 `F:/para/Code/Dhampir` 的兜底常量，Linux 上无用但无害 |
+| 底座产物目录 | 我们曾只找 `out/`，而底座默认出 `dist/dhampir-*` | **已修**（`crates/xtask/src/main.rs::newest_dhampir_dist` 先取 `dist/` 最新那份）；里面还留了一个 `F:/Sinsa/Code/Dhampir` 的兜底常量，Linux 上无用但无害 |
 | 硬链接/拷贝 | 我在 `cmd /c mklink /H` 上栽过（PowerShell 的 `-LiteralPath` 不展开通配符也栽过） | Linux 上用 `cp --reflink=auto` 或直接 `cp -r`；**别用 `-LiteralPath '…\*'` 那种写法** |
 | 换行 | 仓库里有 CRLF 文件 | 我的经验：**多行字符串锚点会失配**（要按行号 splice 或单行锚点）—— 你们那边若无此问题，忽略 |
 

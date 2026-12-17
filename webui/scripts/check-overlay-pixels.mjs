@@ -26,8 +26,8 @@ const gi = (flag, dflt = null) => {
 }
 
 const DHAMPIR_CANDIDATES = [
-  "F:/para/Code/Dhampir/target/release/dhampir.exe",
-  "F:/para/Code/Dhampir/target/debug/dhampir.exe",
+  "F:/Sinsa/Code/Dhampir/target/release/dhampir.exe",
+  "F:/Sinsa/Code/Dhampir/target/debug/dhampir.exe",
 ]
 const dhampir = DHAMPIR_CANDIDATES.find((p) => existsSync(p))
 const hasFfmpeg = (() => {

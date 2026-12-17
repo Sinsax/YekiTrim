@@ -155,7 +155,7 @@ emoji 也只会是**单色剪影**。所以：
 - `dhampir.rs:445-456` `find_font` 命中即 `return`，只交出**一个**文件；
 - CLI 只有 `--font-file` / `--font-bold-file`（`:1003-1034`）；
 - 每轨族名由转译器写，**只有一个**（`polish-to-dhampir.mjs:3325` / `:3517`）；
-- **底座源码在 `F:\\para\\Code\\Dhampir`**（实读）：`text_overlay.rs:368-387` `pick_font` → `Option<PathBuf>`；
+- **底座源码在 `F:\\Sinsa\\Code\\Dhampir`**（实读）：`text_overlay.rs:368-387` `pick_font` → `Option<PathBuf>`；
   `text_raster.rs:413-497` 生成 ffmpeg `drawtext=fontfile=<单支>` —— **无回退链、无 fontconfig**；
   `text_raster.rs:58` 明写"不做彩色 emoji 字形"；全仓无多字体选项。
 - ⇒ 栈尾插 emoji **零效果**；若成了首个可解析项反而**整轨变豆腐**。

@@ -46,29 +46,41 @@ pub fn apply(body: &mut Value, p: &LlmParams) {
     apply_reasoning(body, p);
 }
 
-/// 推理参数：**只发表里声明过的档位**；缺档 = 不支持 ⇒ 什么都不发。
+/// 推理参数：**声明过的按声明发；没声明的按档位名尽力发；实在没法表达的退回 `thinking{type}`**。
 ///
 /// ⚠️ `p.reasoning == None` = **没表态** ⇒ 一个字都不发（这是 F7 之后唯一的"不表态"表达方式：
 /// 以前靠 `reasoning_explicit` 这个布尔，与档位值分居两处，谁读错都会把链路默认顶掉）。
+///
+/// 三条分支（2026-11-29 用户口径「默认提供接口所有强度」+「方言不一一适配」）：
+/// 1. **声明过这一档** ⇒ 按声明的 wire 发；`None` = 支持但"不发送"（多数家的"不思考"就是参数缺席）。
+/// 2. **没声明、但有可用方言**（`dialect.id != "none"`）且不是 `off` ⇒ 把档位名当 wire 值尽力发
+///    （`reasoning_effort` 这类标准就是这么用的）。方言不认就让它 400，**界面照实报上游原文** ——
+///    这比"悄悄不发、用户以为选了 low"强。
+/// 3. **其余**（`off`、或没有可用方言）⇒ 最保守的老形态 `thinking{type}`（各家兼容层的事实标准）。
+///    ⚠️ 例外：表里**有档位却唯独没登记 off** = 这个模型关不掉思考 ⇒ `off` 什么都不发（别硬关）。
 fn apply_reasoning(body: &mut Value, p: &LlmParams) {
     let Some(level) = p.reasoning else {
         return;
     };
-    if !p.caps.reasoning_supported() {
-        // 表里没有这支模型（自建网关/新模型）：表态过就用最保守的老形态
-        // （`thinking{type}` 是各家兼容层的事实标准），免得把老工程的档位一升上来就静默失效。
-        let kind = if level == ReasoningLevel::Off { "disabled" } else { "enabled" };
-        body["thinking"] = json!({ "type": kind });
+    // ① 声明过这一档：按声明发（None = 支持但不发送）
+    if let Some(slot) = p.caps.wire_for(level) {
+        if let Some(value) = slot {
+            emit(body, p, value);
+        }
         return;
     }
-    let Some(slot) = p.caps.wire_for(level) else {
-        return; // 该档不支持 ⇒ 不发（不是发个错的）
-    };
-    match slot {
-        // 支持但"不发送"（多数 provider 的"不思考"就是参数缺席）
-        None => {}
-        Some(value) => emit(body, p, value),
+    // ② 没声明但方言能写：按档位名尽力发
+    if level != ReasoningLevel::Off && p.caps.dialect.id != "none" {
+        emit(body, p, level.as_str());
+        return;
     }
+    // ③ 关不掉的模型（有档位表、偏偏没有 off）：不发，别把"只会推理"的模型硬关掉
+    if level == ReasoningLevel::Off && p.caps.reasoning_supported() {
+        return;
+    }
+    // ④ 最保守的老形态（表外模型 / 没有可用方言）
+    let kind = if level == ReasoningLevel::Off { "disabled" } else { "enabled" };
+    body["thinking"] = json!({ "type": kind });
 }
 
 /// 按**方言**把一档写成具体的键。
@@ -106,12 +118,46 @@ mod tests {
         dialect::resolve(Some(id), Some(field))
     }
 
+    /// 2026-11-29 口径翻转：**没声明的档位不再静默丢掉**，按档位名尽力发。
+    /// 用户原话：「默认提供接口所有强度」—— 选了 low 就必须是 low，不能变成"什么都没发"。
     #[test]
-    fn 表里没有的档位一个都不发() {
+    fn 未声明的档位按档位名尽力发送() {
         let p = params(&[(ReasoningLevel::High, Some("high"))], dlg("openai_effort", "max_tokens"));
         let mut body = json!({});
         apply(&mut body, &LlmParams { reasoning: Some(ReasoningLevel::Low), ..p });
-        assert!(body.get("reasoning_effort").is_none(), "Low 不在表里就不许发：{body}");
+        assert_eq!(body["reasoning_effort"], "low", "未声明也要尽力发：{body}");
+    }
+
+    /// 声明过的那一档**以声明为准**（wire 值可能不是档位名本身，例如 high → "max"）。
+    #[test]
+    fn 声明过的档位以声明值为准() {
+        let p = params(&[(ReasoningLevel::High, Some("max"))], dlg("openai_effort", "max_tokens"));
+        let mut body = json!({});
+        apply(&mut body, &LlmParams { reasoning: Some(ReasoningLevel::High), ..p });
+        assert_eq!(body["reasoning_effort"], "max", "声明值优先：{body}");
+    }
+
+    /// 没有可用方言（表外模型）⇒ 退回最保守的 `thinking{type}`：
+    /// 关就是 disabled，其余档一律 enabled（中间档表达不了，但**不会静默不发**）。
+    #[test]
+    fn 没有方言时退回_thinking_type() {
+        let p = LlmParams { caps: ModelCaps::default(), ..Default::default() };
+        let mut off = json!({});
+        apply(&mut off, &LlmParams { reasoning: Some(ReasoningLevel::Off), ..p.clone() });
+        assert_eq!(off["thinking"]["type"], "disabled", "{off}");
+        let mut high = json!({});
+        apply(&mut high, &LlmParams { reasoning: Some(ReasoningLevel::High), ..p });
+        assert_eq!(high["thinking"]["type"], "enabled", "{high}");
+    }
+
+    /// 关不掉的模型（有档位表、偏偏没登记 `off`）⇒ **不许硬关**：一个字都不发。
+    #[test]
+    fn 关不掉的模型不硬发_disabled() {
+        let p = params(&[(ReasoningLevel::High, Some("high"))], dlg("openai_effort", "max_tokens"));
+        let mut body = json!({});
+        apply(&mut body, &LlmParams { reasoning: Some(ReasoningLevel::Off), ..p });
+        assert!(body.get("thinking").is_none(), "关不掉就别发 disabled：{body}");
+        assert!(body.get("reasoning_effort").is_none(), "更不该发 off 这个非法值：{body}");
     }
 
     #[test]

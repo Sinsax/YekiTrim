@@ -100,3 +100,4 @@ initial-admin-password.txt
 # 指纹脚本）。用 `.workbuddy_` 前缀而非 `.workbuddy/` 目录，所以上面那条挡不住。
 /.workbuddy_docs_audit_*.json
 /.workbuddy_tmp_*.mjs
+/video2/

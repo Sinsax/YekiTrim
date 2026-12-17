@@ -339,7 +339,7 @@ grep -rni "jump" webui/src/   -> 0 命中
 - `:3869` 注释：「§20：`noise` 发**底座的 `noise` 原语**（真黑白噪点），不再发白色 `flash`」；
 - `:3653` / `:2434` 包络（`placeEnvelope`，0.08s 升 / 0.72s 落）。
 
-**底座（`F:\para\Code\Dhampir`）**：
+**底座（`F:\Sinsa\Code\Dhampir`）**：
 - `crates/dhampir-core/src/shaders/color_mask.wgsl:135`
   `const NOISE_FULL_SCALE: f32 = 255.0;` → `:137`
   `rgb = rgb + vec3<f32>((n - 0.5) * NOISE_FULL_SCALE * mask.noise_amount);`
@@ -475,7 +475,7 @@ grep -rni "SFX_FADE"      webui/src/    # 0
 grep -rni "sfx.*fade\|fade.*sfx" webui/src/    # 0（真实现在 audio.js:99-106）
 
 # 底座（独立仓）
-grep -rn "NOISE_FULL_SCALE" F:/para/Code/Dhampir/crates/   # wgsl:135/137 + tests:824
+grep -rn "NOISE_FULL_SCALE" F:/Sinsa/Code/Dhampir/crates/   # wgsl:135/137 + tests:824
 ```
 
 ⚠️ **本文未跑任何真出片 / 真渲染**（task-20 是只读审计）。§16 / §20 / §22 的

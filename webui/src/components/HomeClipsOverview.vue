@@ -83,7 +83,10 @@
     <div v-else-if="!shownClips.length && !loading" class="muted small ov-empty">
       {{ emptyText }}
     </div>
-    <div v-if="shownClips.length" ref="wall" class="ov-wall" :class="{ noscroll: noScroll }">
+    <!-- v9：`stagger` = 卡片依次上浮进场（每张错开 45ms、封顶 12 档）；筛选/搜索后新出现的卡才播。
+         ⚠️ `stagger` 必须放在动态 `:class` 里 —— 判据 `check-layout-invariants` 数的是 `ov-wall`
+         那个**静态 class 字面量**恰好出现 1 次（连注释里都不能再写一遍，改静态 class 也会打红）。 -->
+    <div v-if="shownClips.length" ref="wall" class="ov-wall" :class="['stagger', { noscroll: noScroll }]">
       <button
         v-for="it in shownClips"
         :key="it.key"

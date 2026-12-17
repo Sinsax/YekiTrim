@@ -49,7 +49,7 @@ import { createRequire } from 'node:module';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
-const DHAMPIR = process.env.DHAMPIR_DIR ?? 'F:/para/Code/Dhampir';
+const DHAMPIR = process.env.DHAMPIR_DIR ?? 'F:/Sinsa/Code/Dhampir';
 const BIN = join(DHAMPIR, 'target', 'debug', 'dhampir.exe');
 
 let checks = 0;

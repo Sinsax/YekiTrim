@@ -4,14 +4,14 @@ base = r'C:\Users\para\AppData\Local\Temp'
 names = ['tilt_std','tilt_sm','tilt_rev','shake_std','shake_slow','shake_lg',
          'sway_std','sway_lg','sway_slow','slam_std','slam_lg','slam_squash',
          'shrink_in_std','fade_only','shrink_in_fast','pop_std','pop_soft']
-src = io.open(r'F:\para\Code\YekiTrim\docs\wgpu-effect-reference\demo\polish.toml', encoding='utf-8', newline='').read()
+src = io.open(r'F:\Sinsa\Code\YekiTrim\docs\wgpu-effect-reference\demo\polish.toml', encoding='utf-8', newline='').read()
 print(f"{'档名':<16} {'底座字段'}")
 for n in names:
     d = os.path.join(base, 'per-'+n)
     if os.path.isdir(d): shutil.rmtree(d)
     os.makedirs(d)
     io.open(os.path.join(d,'clip.srt'),'w',encoding='utf-8').write('')
-    shutil.copy(r'F:\para\Code\YekiTrim\docs\wgpu-effect-reference\demo\clip.srt', os.path.join(d,'clip.srt'))
+    shutil.copy(r'F:\Sinsa\Code\YekiTrim\docs\wgpu-effect-reference\demo\clip.srt', os.path.join(d,'clip.srt'))
     body = src.rstrip() + f'''
 
 [[segments.events]]
@@ -28,7 +28,7 @@ y = "50%"
 anim = "{n}"
 '''
     io.open(os.path.join(d,'polish.toml'),'w',encoding='utf-8',newline='').write(body)
-    r = subprocess.run(['node', r'F:\para\Code\YekiTrim\tools\polish-to-dhampir.mjs', d,
+    r = subprocess.run(['node', r'F:\Sinsa\Code\YekiTrim\tools\polish-to-dhampir.mjs', d,
                         '--out', os.path.join(d,'o.json')], capture_output=True, text=True, encoding='utf-8')
     p = os.path.join(d,'o.json')
     if not os.path.exists(p):

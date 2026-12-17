@@ -34,8 +34,8 @@
 //!
 //! 运行（需要底座二进制 + Node 转译器）：
 //! ```text
-//! VTEDIT_FIT_DIR="F:/para/Code/YekiTrim/.workbuddy/perf/vertical/vert-land" \
-//! VTEDIT_FIT_OUT="F:/para/Code/YekiTrim/target/tmp-stagefit/out" \
+//! VTEDIT_FIT_DIR="F:/Sinsa/Code/YekiTrim/.workbuddy/perf/vertical/vert-land" \
+//! VTEDIT_FIT_OUT="F:/Sinsa/Code/YekiTrim/target/tmp-stagefit/out" \
 //! cargo test -p yekitrim-polish --test portrait_stage_fit -- --ignored --nocapture
 //! ```
 //! - `VTEDIT_FIT_T`（秒，默认 `2.0`）= 探针时刻；

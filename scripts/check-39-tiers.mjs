@@ -452,7 +452,7 @@ const EVIDENCE = [
 console.log('');
 console.log('  真机像素证据（本判据**不**校验其内容，只要求它在）：');
 for (const [rel, what] of EVIDENCE) {
-  const p = join('F:/para/Code', rel);
+  const p = join('F:/Sinsa/Code', rel);
   const here = existsSync(p) || existsSync(join(ROOT, '..', rel));
   console.log(`    ${here ? '✓' : '✗'} ${what.padEnd(14)} ${rel}`);
   ok(here, `真机证据不在：${rel}（${what}）`);

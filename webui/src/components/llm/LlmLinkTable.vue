@@ -98,27 +98,33 @@ function setNum(key, col, raw) {
 }
 
 /* ── 推理档位 ─────────────────────────────────────────────────────── */
-/** 这一行的候选档位（按本行生效模型的能力；取不到就是外层给的那份） */
+/** 这一行的候选档位（外层按**本行生效模型**给的那份；没给 = 还没读到能力，按全档） */
 function levelsFor(key) {
   const id = String(rowOf(key).model || '').trim() || effModel(key)
   const lv = id ? (props.levelsByModel || {})[id] : null
   const out = Array.isArray(lv) && lv.length ? lv : (props.levels || [])
   return Array.isArray(out) ? out : []
 }
-/** 下拉候选：**关**永远在最前（缺省），然后是本模型认识的档；当前值认不出也要列出来 */
+/** 下拉候选：**默认全部 7 档**（2026-11-29 用户口径：默认提供接口所有强度）。
+ *  外层那份已经做过"关不掉就摘 off"的减法；它为空（能力未知 / 没探过）⇒ 直接给全档。
+ *  当前值再并进去：手改过、或旧配置里写了认不出的档，也要能看见、不被悄悄改掉。 */
 function levelChoices(key) {
-  const set = new Set(['off'])
-  for (const v of levelsFor(key)) if (v) set.add(String(v))
+  const set = new Set(levelsFor(key))
+  if (!set.size) for (const v of LEVEL_VOCAB) set.add(v)
   const cur = rowOf(key).reasoning
   if (cur) set.add(String(cur))
   const order = LEVEL_VOCAB.filter((v) => set.has(v))
   const extra = [...set].filter((v) => !LEVEL_VOCAB.includes(v))
   return order.concat(extra)
 }
-/** 显示值：写了就按写的；没写 = **关**（用户口径：默认关，不给「跟随」） */
+/** 显示值：写了就按写的；没写 = **关**（用户口径：默认关，不给「跟随」）。
+ *  ⚠️ 该模型**关不掉**思考时（候选里没有 `off`）不能装作"已选关" —— 显示第一档。 */
 function levelOf(key) {
   const v = rowOf(key).reasoning
-  return v ? String(v) : 'off'
+  if (v) return String(v)
+  const cs = levelChoices(key)
+  if (cs.includes('off')) return 'off'
+  return cs[0] || 'off'
 }
 function setLevel(key, v) { rowOf(key).reasoning = String(v || 'off') }
 

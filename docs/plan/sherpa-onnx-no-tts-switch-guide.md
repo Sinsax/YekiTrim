@@ -466,7 +466,7 @@ sherpa-onnx = "1.13.3"      # crates.io 依赖
 ```
 thread 'main' panicked at sherpa-onnx-sys-1.13.3\build.rs:40:9:
 SHERPA_ONNX_ARCHIVE_DIR does not contain expected archive:
-  F:\para\Code\YekiTrim\.sherpa-libs\sherpa-onnx-v1.13.3-win-x64-static-MT-Release-lib.tar.bz2
+  F:\Sinsa\Code\YekiTrim\.sherpa-libs\sherpa-onnx-v1.13.3-win-x64-static-MT-Release-lib.tar.bz2
 ```
 
 **9 秒**失败、退出码 101、**没有发起任何官方归档下载**。这正是想要的行为：**宁可响亮失败，

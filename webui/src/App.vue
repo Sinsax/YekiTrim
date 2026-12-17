@@ -23,7 +23,7 @@
     />
 
     <div ref="mainRef" class="main" @scroll.passive="onMainScroll">
-      <div class="crumbs">
+      <div class="crumbs" :class="{ 'is-scrolled': crumbsScrolled }">
         <button class="mini-btn mobile-menu" aria-label="打开导航" title="打开导航" @click="mobileNavOpen = true">
           <Icon name="menu" :size="17" />
         </button>
@@ -67,6 +67,9 @@
           <span v-if="hasRunning" class="running-label">进行中</span>
           <span v-if="hasRunning" class="red-dot"></span>
         </button>
+        <!-- 阅读进度：吸顶栏底边一条 2px 的主色细线，随 `.main` 的滚动位置长出来。
+             只表达"这一页还有多少没看"，不承载任何功能；`scaleX` 变换不触发布局。 -->
+        <i class="scroll-bar" :style="{ transform: `scaleX(${scrollProgress})` }" aria-hidden="true"></i>
       </div>
 
       <div v-if="authState.mustChangePassword" class="pwd-banner">
@@ -148,11 +151,19 @@ const modKeyLabel = /Mac|iPhone|iPad|iPod/i.test((navigator.platform || '') + ' 
 /** `.main` 是独立滚动容器：回到顶部要滚它，不是 window */
 const mainRef = ref(null)
 const showTop = ref(false)
+/** 阅读进度 0~1（吸顶栏底边那条细线）与"已经滚离页顶"（吸顶栏加投影） */
+const scrollProgress = ref(0)
+const crumbsScrolled = ref(false)
 /** 换页进场的 class 在 a/b 两档间交替（见模板注释） */
 const animClass = ref('')
 
 function onMainScroll(e) {
-  showTop.value = e.target.scrollTop > 480
+  const el = e.target
+  const top = el.scrollTop
+  showTop.value = top > 480
+  crumbsScrolled.value = top > 6
+  const max = el.scrollHeight - el.clientHeight
+  scrollProgress.value = max > 0 ? Math.min(1, Math.max(0, top / max)) : 0
 }
 function scrollTop() {
   mainRef.value?.scrollTo({ top: 0, behavior: 'smooth' })
@@ -186,6 +197,8 @@ watch(() => route.fullPath, closeMobileNav)
 watch(() => route.name, () => {
   mainRef.value?.scrollTo({ top: 0 })
   showTop.value = false
+  crumbsScrolled.value = false
+  scrollProgress.value = 0
   animClass.value = animClass.value === 'page-in-a' ? 'page-in-b' : 'page-in-a'
 })
 
@@ -324,7 +337,14 @@ onUnmounted(() => {
 <style scoped>
 /* 壳：吸顶上下文栏只保留「我在哪」与「正在跑什么」。 */
 .crumbs { position:sticky; top:0; z-index:9; min-height:58px; padding:11px 24px; margin:0 0 10px;
-  background:var(--sticky-bg); backdrop-filter:blur(18px); border-bottom:1px solid var(--line-soft); }
+  background:var(--sticky-bg); backdrop-filter:blur(18px); border-bottom:1px solid var(--line-soft);
+  transition:box-shadow var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease); }
+/* 滚离页顶后吸顶栏才浮起来（静态时不带投影，页面顶部保持干净） */
+.crumbs.is-scrolled { border-bottom-color:var(--line); box-shadow:var(--e-1); }
+/* 阅读进度线：贴在吸顶栏底边，2px、从左往右长 */
+.scroll-bar { position:absolute; left:0; right:0; bottom:-1px; height:2px; pointer-events:none;
+  background:linear-gradient(90deg, var(--main), var(--main-deep)); transform-origin:left center;
+  transform:scaleX(0); transition:transform 90ms linear; }
 .crumbs b { color:var(--ink); font-size:14px; font-weight:650; }
 .crumbs .crumb-title { margin:0; font-size:14px; font-weight:650; line-height:1.4; color:var(--ink); }
 .crumbs .sep { color:var(--ink-faint); }

@@ -382,11 +382,17 @@ fn connect_error_text(url: &str, kind: TransportError, detail: &str) -> String {
     }
 }
 
-/// 状态码失败：**key 不对** / **这个地址没有 /models** / 其它，三句不同的话。
+/// 状态码失败：**鉴权没过** / **这个地址没有 /models** / 其它，三句不同的话。
+///
+/// ⚠️ 401 不许再说成"一定是 key 不对"（2026-11-29 实测）：方舟 Agent Plan 这类**订阅网关**
+/// 对合法 key 也回 401（它压根没有 `/models`）。两种可能都摆出来，并给出"手填模型名"的出路 ——
+/// 用户原话：「如果不能返回 models 就要提示出来就行，毕竟那么多方言没有一一适配」。
 fn status_error(code: u16, url: &str, body: &str) -> String {
     match code {
         401 | 403 => format!(
-            "API key 不对或没有权限（HTTP {code}）—— 检查 llm.toml 里的 api_key{}",
+            "HTTP {code}：鉴权没过 —— 可能是 key 无效/没有权限，也可能是这个网关**不提供模型清单**\
+             （方舟 Agent/Coding Plan 这类订阅网关就是这样 ⇒ 用「+ 添加模型」手填模型名，\
+             再点「测试连接」验证 key 与地址）{}",
             snippet(body)
         ),
         404 => format!(
@@ -578,16 +584,19 @@ mod tests {
         assert!(line.starts_with("GET /v1/models "), "请求行应为 GET /v1/models，实际：{line}");
     }
 
-    /// ⚠️ **验收项**：HTTP 401（key 不对）与 200 空数组必须是**两句不同的话**。
+    /// ⚠️ **验收项**：HTTP 401 与 200 空数组必须是**两句不同的话**。
     ///
-    /// 把"key 写错"判成"这个中转不支持列模型"，用户就会去改 base_url —— 改多久都不会好。
+    /// 2026-11-29 起 401 还要同时点出「也可能这个网关不提供清单」并给出手填出路 ——
+    /// 方舟 Agent Plan 对**合法** key 也回 401（实测），只喊"key 不对"会把人带去改 key。
+    /// 但**仍然不许冤枉地址**（不许说"不是 OpenAI 兼容的根地址"）：坏 key 是最常见的那种。
     #[tokio::test]
     async fn key_不对与空列表是两句不同的话() {
         let (_s, base, _) = fake(vec![(401, r#"{"error":{"message":"invalid api key"}}"#.to_string())]).await;
         let err = discover("bad-key", &base, "").await.unwrap_err();
         assert!(err.contains("401"), "401 要出现在文案里：{err}");
-        assert!(err.contains("key") || err.contains("api_key"), "要点名 key：{err}");
-        assert!(!err.contains("/models 接口"), "别把 key 不对说成地址不对：{err}");
+        assert!(err.contains("key"), "要点名 key：{err}");
+        assert!(err.contains("手填"), "给了手填这条出路：{err}");
+        assert!(!err.contains("不是 OpenAI 兼容的根地址"), "别把 401 说成地址不对：{err}");
 
         // 200 + 空数组：**连上了、地址也对**，只是没有模型 ⇒ Ok(空)，不是 Err
         let (_s2, base2, _) = fake(vec![(200, r#"{"data":[]}"#.to_string())]).await;

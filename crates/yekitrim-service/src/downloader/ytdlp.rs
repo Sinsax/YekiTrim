@@ -476,8 +476,8 @@ mod tests {
         );
         // 真实形态：after_move 回报的是**绝对路径**
         assert_eq!(
-            d.parse_stream_line(r"YEKITRIM_PATH:F:\para\Code\YekiTrim\proj\source.mp4"),
-            Some(StreamEvent::FinalPath(PathBuf::from(r"F:\para\Code\YekiTrim\proj\source.mp4")))
+            d.parse_stream_line(r"YEKITRIM_PATH:F:\Sinsa\Code\YekiTrim\proj\source.mp4"),
+            Some(StreamEvent::FinalPath(PathBuf::from(r"F:\Sinsa\Code\YekiTrim\proj\source.mp4")))
         );
         assert_eq!(
             d.parse_stream_line("YEKITRIM_META:640x360|avc1.64001E|mp4a.40.2"),

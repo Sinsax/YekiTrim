@@ -1,5 +1,6 @@
 <template>
-  <div>
+  <!-- v9：根节点带 `stagger` —— 页头与「左导航 + 右内容」依次上浮进场 -->
+  <div class="sv-root stagger">
     <!-- 只留标题：分区说明在左侧导航里每条都有，页头再写一遍当前那条就是重复 -->
     <UiPageHeader title="设置" />
 
@@ -454,7 +455,7 @@ import { api } from '../api/client'
 import { fetchCatalog, fetchEffective, fetchProtocols, saveLlm as putLlm } from '../api/llm'
 import { BUILTIN_PROTOCOLS } from '../components/llm/protocols.js'
 import { normalizeParams } from '../components/llm/params.js'
-import { CAPS_SOURCE_ZH, mergeCaps, normalizeCaps, normalizeLevel } from '../components/llm/caps.js'
+import { CAPS_SOURCE_ZH, levelOptions, mergeCaps, normalizeCaps, normalizeLevel } from '../components/llm/caps.js'
 import { toast } from '../stores/toast'
 import Icon from '../components/Icon.vue'
 import SliderField from '../components/SliderField.vue'
@@ -869,21 +870,23 @@ const llmLinks = computed(() => form.llm.overrideLinks.map((key) => ({
 /** ③ 的模型候选：**全清单**（链路可以跨接口选模型 —— D1 的全部意义之一） */
 const allModelOptions = computed(() => form.llm.models.filter((m) => m.id)
   .map((m) => ({ id: m.id, provider: m.provider, label: m.label || m.id })))
-/** ③ 推理下拉的档位候选：当前模型能力面的那份（空 = 只画「跟默认」） */
-const linkLevels = computed(() => (caps.value && Array.isArray(caps.value.levels) ? caps.value.levels : []))
-/** model id → 档位数组：链路表**按行**取。
- *  ⚠️ 以前全表共用 `linkLevels`（= 当前接口那支模型的档位）⇒ 检测用 A、精修改 B 时，
- *     B 那行的候选是 A 的（选出来就是一串不会被发送的档位）。候选只从清单 catalog / 探针来。 */
+/** ③ 推理下拉的档位候选：**默认全档**，能力面只做减法（关不掉时摘掉 off）。
+ *  ⚠️ 2026-11-29 用户口径「默认提供接口所有强度」：以前这里回的是模型声明的 `levels`，
+ *     方舟订阅网关一个档都不声明 ⇒ 整列只剩「关」，用户无从选 high。 */
+const linkLevels = computed(() => levelOptions(caps.value))
+/** model id → 档位数组：链路表**按行**取（同样默认全档，能力只做减法）。
+ *  候选来源 = 清单 `catalog`（目录形状）+ 探针带回的那份 caps；两边都没有 ⇒ 全档。
+ *  ⚠️ 以前候选只从"声明的 levels"来，于是**声明得少的行等于没得选** —— 与传输层
+ *     "未声明档位按档位名尽力发送"的口径对齐后，候选不该再被声明裁剪。 */
 const levelsByModel = computed(() => {
   const out = {}
   for (const m of form.llm.models) {
     const id = String(m.id || '').trim()
     if (!id) continue
-    const c = normalizeCaps(m.catalog || null)
-    if (c && Array.isArray(c.levels) && c.levels.length) out[id] = c.levels
+    out[id] = levelOptions(mergeCaps(normalizeCaps(m.catalog || null), probeCaps[id] || null))
   }
   for (const [id, c] of Object.entries(probeCaps)) {
-    if (c && Array.isArray(c.levels) && c.levels.length) out[id] = c.levels
+    if (!out[id]) out[id] = levelOptions(c)
   }
   return out
 })
@@ -1712,13 +1715,18 @@ onMounted(async () => {
 /* ── v7 设置页布局：左侧二级导航 + 右侧内容 ── */
 .settings-wrap { display:grid; grid-template-columns:196px minmax(0,1fr); gap:var(--s-5); align-items:start; }
 .settings-nav { position:sticky; top:calc(var(--header-h) + 12px); display:flex; flex-direction:column; gap:2px; }
-.settings-nav-item { display:flex; flex-direction:column; gap:1px; padding:7px 10px;
+.settings-nav-item { position:relative; display:flex; flex-direction:column; gap:1px; padding:7px 10px;
   border-radius:var(--r-sm); border:1px solid transparent; color:var(--ink-dim); text-decoration:none;
-  transition:background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+  transition:background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+  border-color var(--dur-fast) var(--ease); }
 .settings-nav-item b { font-size:var(--fs-base); font-weight:var(--fw-medium); }
 .settings-nav-item span { font-size:var(--fs-xs); color:var(--ink-faint); line-height:1.4; }
 .settings-nav-item:hover { background:var(--surface-2); color:var(--ink); }
 .settings-nav-item.on { background:var(--main-soft); border-color:var(--main-glow); }
+/* v9：当前分区左侧长出一条主色强调条（与侧栏当前项目、首页来源导航同一套"焦点落点"语言） */
+.settings-nav-item.on::before { content:''; position:absolute; left:0; top:7px; bottom:7px; width:3px;
+  border-radius:0 var(--r-full) var(--r-full) 0; background:var(--main);
+  animation:accent-grow var(--dur-slow) var(--ease-out) backwards; }
 .settings-nav-item.on b { color:var(--pink-text); font-weight:var(--fw-semi); }
 /* 二级：LLM 配置的两页（挂在它自己的导航项下面，缩进 + 一条竖线） */
 .settings-subnav { display:flex; flex-direction:column; gap:1px; margin:0 0 4px 12px;
@@ -1728,6 +1736,8 @@ onMounted(async () => {
 .settings-subnav-item:hover { background:var(--surface-2); color:var(--ink); }
 .settings-subnav-item.on { background:var(--main-soft); color:var(--pink-text); font-weight:var(--fw-semi); }
 .settings-body { min-width:0; }
+/* v9：换分区 / 换 LLM 子页 = 原地换内容 —— 淡入 + 4px 上浮（`v-if` 换的是整块，进场动画只在切换时播） */
+.settings-body > * { animation:pane-in var(--dur-base) var(--ease-out) backwards; }
 @media (max-width:1000px) {
   .settings-wrap { grid-template-columns:1fr; gap:var(--s-3); }
   .settings-nav { position:static; flex-direction:row; gap:6px; overflow-x:auto; scrollbar-width:none; }

@@ -86,7 +86,7 @@
    `font_search_order`（`:398-411`）只是把 `fallback_stack()` 按 `,` 拆成这张优先级表。
 2. CLI 只传**一个**字体文件：`--font-file` + `--font-bold-file`（`:1003-1034`）。
 3. 每轨族名来自转译器，**只有一个**：`tools/polish-to-dhampir.mjs:3325`（字幕）、`:3517`（弹幕）。
-4. **底座源码在 `F:\\para\\Code\\Dhampir`**（实读）：`text_overlay.rs:368-387` `pick_font` → `Option<PathBuf>`，**一个文件**；
+4. **底座源码在 `F:\\Sinsa\\Code\\Dhampir`**（实读）：`text_overlay.rs:368-387` `pick_font` → `Option<PathBuf>`，**一个文件**；
    `text_raster.rs:413-497` 生成 ffmpeg `drawtext=fontfile=<单支>` —— **无回退链、无 fontconfig**；
    `text_raster.rs:58` 明写"不做彩色 emoji 字形"；全仓无多字体选项。
 5. ⇒ 栈尾插 emoji **零效果**；若它成了首个可解析项，`pick_font` 会把**整条轨**收敛到 emoji 字体 ⇒ 中文全豆腐。

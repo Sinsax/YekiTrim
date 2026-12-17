@@ -7,6 +7,14 @@
         <img class="login-brand-logo" :src="logoUrl" alt="" />
         <b class="login-brand-name">YekiTrim</b>
         <p class="login-brand-desc">把一场直播录播，剪成可以发布的片段。</p>
+        <!-- v9：一段"整场录播 → 剪出一段"的装饰时间线（纯装饰，aria-hidden 已由外层承担）。
+             波形条各自起伏、播放头匀速扫过、橙瞳色块 = 被剪出来的那一段。 -->
+        <div class="login-tl">
+          <div class="login-tl-bars">
+            <i v-for="(h, i) in WAVE" :key="i" :style="{ '--h': h, '--d': (i * 0.06) + 's' }"></i>
+          </div>
+          <div class="login-tl-clip"><span>片段 01</span></div>
+        </div>
       </aside>
     <div class="login-card">
       <div class="logo">
@@ -93,6 +101,16 @@ onMounted(async () => {
 
 /** 每次报错递增：错误条 `:key` 跟着变，元素重建，抖动动画才会再播一次。 */
 const errorSeq = ref(0)
+
+/**
+ * 装饰波形的条高（百分比）。**写死一组数**而不是随机 —— 每次刷新登录页长得一样，
+ * 也不会在预渲染 / 无 `Math.random` 的环境里出错。
+ */
+const WAVE = [
+  28, 46, 62, 40, 74, 88, 58, 36, 52, 70, 94, 66,
+  44, 30, 56, 80, 68, 48, 38, 60, 86, 72, 50, 34,
+  58, 76, 44, 30
+]
 function showError(msg) {
   error.value = msg
   errorSeq.value += 1
@@ -134,9 +152,52 @@ async function submit() {
 .login-brand-logo { width:64px; height:64px; object-fit:contain; }
 .login-brand-name { font-size:var(--fs-2xl); font-weight:var(--fw-semi); color:var(--ink); letter-spacing:-.01em; }
 .login-brand-desc { margin:0; font-size:var(--fs-base); line-height:1.7; color:var(--ink-dim); }
-/* 入场：品牌栏与卡片各自淡入，错开 80ms，像是先亮起标题再弹出表单 */
-.login-brand { animation:fadein .4s var(--ease) both; }
-.login-card { animation:fadein .4s var(--ease) .08s both; }
+
+/* ── v9 氛围：一团缓慢呼吸的橙瞳光晕垫在卡片后面（`.login` 自身不透明，盖掉了全站的背景光） ──
+   `isolation:isolate` + `z-index:-1` = 光晕画在 `.login` 自己的底色之上、内容之下。 */
+.login { isolation:isolate; overflow:hidden; }
+.login::before { content:''; position:absolute; left:50%; top:46%; z-index:-1; pointer-events:none;
+  width:min(980px,130vw); height:min(980px,130vh); transform:translate(-50%,-50%); border-radius:50%;
+  background:
+    radial-gradient(circle at 42% 44%, var(--glow-a) 0%, transparent 60%),
+    radial-gradient(circle at 68% 62%, var(--glow-b) 0%, transparent 58%);
+  animation:login-aura 9s var(--ease-in-out) infinite alternate; }
+@keyframes login-aura {
+  from { transform:translate(-50%,-50%) scale(.94); opacity:.75; }
+  to   { transform:translate(-48%,-52%) scale(1.08); opacity:1; }
+}
+
+/* ── v9 装饰时间线：波形 + 播放头 + 被剪出的片段 ── */
+.login-tl { position:relative; width:100%; max-width:330px; margin-top:var(--s-5); padding:14px 16px;
+  border:1px solid var(--line); border-radius:var(--r); background:var(--card); overflow:hidden;
+  box-shadow:var(--e-1), inset 0 1px 0 var(--sheen); }
+.login-tl-bars { display:flex; align-items:center; gap:3px; height:54px; }
+.login-tl-bars i { flex:1 1 0; min-width:2px; height:calc(var(--h) * 1%); border-radius:2px;
+  background:var(--line-strong); transform-origin:center;
+  animation:tl-wave 1.5s var(--ease-in-out) var(--d,0s) infinite alternate; }
+@keyframes tl-wave { from { transform:scaleY(.5); opacity:.65; } to { transform:scaleY(1); opacity:1; } }
+/* 被剪出来的那一段：橙瞳浅底 + 描边，盖在波形之上 */
+.login-tl-clip { position:absolute; left:24%; width:36%; top:9px; bottom:9px; border-radius:9px;
+  background:var(--main-soft); border:1px solid var(--main-glow); }
+.login-tl-clip span { position:absolute; left:8px; top:5px; font-size:10px; font-weight:var(--fw-semi);
+  color:var(--main-deep); letter-spacing:.02em; }
+/* 播放头：一条竖线匀速扫过整条时间线（⚠️ 用 `left` 而不是 `translateX(100%)` ——
+   百分比位移按**自己**的宽度算，2px 宽的线"位移 100%"只走 2px）。 */
+.login-tl::after { content:''; position:absolute; top:8px; bottom:8px; left:14px; width:2px; border-radius:2px;
+  background:var(--main); box-shadow:0 0 10px var(--main-glow);
+  animation:tl-playhead 7s linear infinite; }
+@keyframes tl-playhead { from { left:14px; } to { left:calc(100% - 16px); } }
+/* 系统开着「减少动态效果」：波形与播放头都停（顶部的全局块只限次数/时长，这里直接关掉循环） */
+@media (prefers-reduced-motion: reduce) {
+  .login::before, .login-tl-bars i, .login-tl::after { animation:none; }
+  .login-tl::after { left:42%; }
+}
+
+/* 入场：品牌栏与卡片各自淡入，错开 80ms，像是先亮起标题再弹出表单。
+   ⚠️ 填充用 `backwards`：延迟期间先停在首帧，播完把控制权还给正常样式（`forwards` 会一直压着
+   元素自己的 transform / opacity）。 */
+.login-brand { animation:fadein .4s var(--ease) backwards; }
+.login-card { animation:fadein .4s var(--ease) .08s backwards; }
 @media (max-width:860px) {
   .login-shell { display:flex; justify-content:center; width:100%; padding:0 16px; }
   .login-brand { display:none; }

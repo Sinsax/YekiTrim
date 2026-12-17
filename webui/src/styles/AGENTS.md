@@ -73,6 +73,20 @@
 
 > 改动只允许落在本目录；跨模块改动先读对方卡，并跑两条门禁。
 
+- **v9 质感层（2026-12）**：氛围光斑 / 卡片聚光 / 按钮扫光 / 进场原语（`.rise`·`.stagger`·`.pane-in`）
+  都写在 `app.css` **末尾那一段**，变量在 `tokens.css` 里**亮暗成对**（`--glow-a/-b`·`--spot`·`--wash`·
+  `--sheen`·`--shine`·`--line-strong`·`--shadow-glow`·`--scroll-*`·`--sel-bg`）。四条硬规矩：
+  ① 组件里**不许写颜色字面量** —— 聚光 / 扫光 / 光斑一律走上面那组变量；
+  ② `--mx/--my`（聚光坐标）**每张卡自己声明默认值**（`app.css` 里 `.card{--mx:-999px}`）——
+     自定义属性会**继承**，嵌套卡片不自己声明就会在外层有指针时亮一团错位的光；
+     内联值只由 `composables/spotlight.js` 写；
+  ③ 进场动画的填充模式**必须是 `backwards`**：`forwards`/`both` 会让 `transform:none` 一直占着
+     `transform`，卡片自己的 `:hover{transform}` 再也抬不起来（实测：整面卡片墙悬停没反应）；
+  ④ **不给 `.content` 加 transform**、`.stagger` 只加在页面自己的根上 —— 精修页里有
+     `position:fixed` 的后代（`.page-anchors` / `.fx-menu`），父级带 transform 的那 0.4 秒它们会错位。
+  ⚠️ 改 class 字面量前先看判据：`check-layout-invariants` 数的是 `class="ov-wall"` **恰好 1 次**
+  （连注释里再写一遍都会把判据打红）。
+
 ## 验证
 
 ```bash

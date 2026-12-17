@@ -4,7 +4,7 @@
 > 与 `dhampir-elements-request.md` 的"需求"一节**不完全一样** ——
 > 差异集中在一处（`plate_pad_px` 的形状），下面用 ⚠️ 标出来。
 >
-> 底座仓：`F:\para\Code\Dhampir`。提交：`ee8424b` → `4f7534b` → `74800d4`
+> 底座仓：`F:\Sinsa\Code\Dhampir`。提交：`ee8424b` → `4f7534b` → `74800d4`
 > → `47fbd8a` → `103a6ef` → `cf4c500`。
 
 ## 1. JSON 字段（写在哪、叫什么）
@@ -122,11 +122,11 @@ pub plate_pad_px: Option<f32>,   // None ⇒ 12.0
 **端到端怎么跑起来的**：沙箱挡的是默认 `%TEMP%`，**指一个仓内可写目录即可**：
 
 ```bash
-cd F:/para/Code/Dhampir && mkdir -p .workbuddy-tmp
+cd F:/Sinsa/Code/Dhampir && mkdir -p .workbuddy-tmp
 cargo test -p dhampir-worker --test text_plate --no-run          # 先构建（不能带 TEMP，链接器要写那儿）
-TMPDIR='F:\para\Code\Dhampir\.workbuddy-tmp' \
-TEMP='F:\para\Code\Dhampir\.workbuddy-tmp' \
-TMP='F:\para\Code\Dhampir\.workbuddy-tmp' \
+TMPDIR='F:\Sinsa\Code\Dhampir\.workbuddy-tmp' \
+TEMP='F:\Sinsa\Code\Dhampir\.workbuddy-tmp' \
+TMP='F:\Sinsa\Code\Dhampir\.workbuddy-tmp' \
   ./target/debug/deps/text_plate-*.exe --ignored
 ```
 

@@ -7,8 +7,8 @@
 
 | 仓 | 路径 | 本轮角色 |
 |---|---|---|
-| 本仓 YekiTrim | `F:\para\Code\YekiTrim` | 转译器接线、E4b 搬运、§14、总表 |
-| **底座 Dhampir** | **`F:\para\Code\Dhampir`** | **T1/T3/T4/T6 的逐帧通道** |
+| 本仓 YekiTrim | `F:\Sinsa\Code\YekiTrim` | 转译器接线、E4b 搬运、§14、总表 |
+| **底座 Dhampir** | **`F:\Sinsa\Code\Dhampir`** | **T1/T3/T4/T6 的逐帧通道** |
 
 ⚠️ **两个仓各自独立提交**，互不代提。
 

@@ -27,7 +27,8 @@
 
 - `protocol.rs`（路径+鉴权）× `adapters.rs`（请求体/回包/文本抽取）× `usage::parse_usage`（各家 token 形状）。
 - 三条（2026-11-27 用户口径）：`openai-chat` / `gemini-native` / `openai-responses`。⚠️ **Ollama / Anthropic 不单独注册** —— 它们走兼容层（openai-chat + 对应 base_url）；判据钉住"兼容层不是协议"。
-- ⚠️ **未知 `protocol` id 报错、绝不静默回退**；推理参数当前只在 OpenAI 族发送（别家发了会 400，宁可不发）。
+- ⚠️ **未知 `protocol` id 报错、绝不静默回退**；推理参数**只按该模型的方言发**（`dialect.id == "none"` 时退回
+  `thinking{type}` 二值，见「档位怎么发」）。
 
 ### 模型能力（2026-10-20：**探针 > 内置表 > 保守默认**）
 
@@ -84,6 +85,15 @@
   以前的双轨（`[correct] thinking` 老开关 + `reasoning_explicit` 布尔 + `AgentTask::thinking` +
   `LlmClient::with_thinking`）在 S4/F7 **整条删除**了 —— 那两处表达"这一趟要不要推理"的语义现在只由
   `[llm.links.<link>].reasoning` 决定。**别再给链路加"代码级默认档位"**，那是同一个旋钮的第二个入口。
+- **档位怎么发**（2026-11-29 用户口径「默认提供接口所有强度」；三支只在 `wire.rs::apply_reasoning`）：
+  ① **声明过这一档** ⇒ 按声明的 wire 值发（`None` = 支持但"不发送"）；
+  ② **没声明、但该模型有可用方言**（`caps.dialect.id != "none"`）且不是 `off` ⇒ **把档位名当 wire 值尽力发**
+  （`reasoning_effort` 这类标准就这么用）。方言不认就让它 400，界面照实报上游原文 ——
+  比"悄悄不发、用户以为选了 low"强；
+  ③ **其余**（`off` / 没有可用方言）⇒ 保守 `thinking{type}`。⚠️ 例外：**有档位表却唯独没登记 `off`**
+  （`only_reasoning` / `can_disable:false`）⇒ `off` **什么都不发**，别硬关"只会推理"的模型。
+  判据：`未声明的档位按档位名尽力发送` / `声明过的档位以声明值为准` / `没有方言时退回_thinking_type` /
+  `关不掉的模型不硬发_disabled`。配套：设置页下拉**默认全 7 档**（`caps.js::levelOptions`，能力只做减法）。
 
 ### 用量记账（token / 缓存命中 / 耗时）
 

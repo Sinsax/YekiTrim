@@ -65,7 +65,7 @@ chrome 3142ms / 263185B    takumi 4038ms / 323655B
    Windows 上我放的是 `msyh.ttc` / `SimHeiTest.ttf` / `seguiemj.ttf`；Linux 上要换成
    **Noto Sans CJK**（中文）+ **Noto Color Emoji**（彩色 emoji）。实验台脚本里凡出现 `C:\Windows\Fonts\...`
    的都要改（`run.mjs` 的默认 `--font`、各 `probe-*.mjs`、`title-single.mjs`、`calibrate-stroke.mjs`）。
-2. **路径**：实验台脚本硬编码了 `E:\media\...`（样本）与 `F:\para\Code\YekiTrim\...`（仓库/二进制）。
+2. **路径**：实验台脚本硬编码了 `E:\media\...`（样本）与 `F:\Sinsa\Code\YekiTrim\...`（仓库/二进制）。
    Linux 上要么改成参数，要么改环境变量。**样本本身**（clip-14）在 Windows 的 E 盘 —— 需要在 Linux 侧准备等价样本
    （一个带 `polish.toml` + 视频 + 关键帧的精修工程）。
 3. **`cargo cover` 别名**：会读 `.cargo/config.toml`，但里面的说明文字提到 Windows 专属警告，无功能影响。用法一样：`cargo cover -- <exe 参数…>`（`--` 必须由你输入，别名里不能再带一个）。

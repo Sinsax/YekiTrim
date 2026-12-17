@@ -22,6 +22,15 @@ Vue3 工作台的全部前端：壳 + 面包屑、hash 路由、首页 `#/workbe
 - 关键组件：`MaterialList.vue`（弹幕/字幕共用清单）、`side/ProjectNode.vue`、`HomeClipsOverview.vue`、
   `StickerPacks.vue`、`SliderField.vue`、`SettingsView.vue`。
 
+**v9 质感层（2026-12）**
+- 全局动效原语（`.rise` / `.stagger` / `.pane-in`）与卡片聚光在 `styles/app.css` 末尾 +
+  `composables/{spotlight,useCountUp}.js`（`UiStat` 的读数会从 0 滚上来，非数字原样显示）。
+  纪律（**填充模式必须 `backwards`**、`--mx/--my` 逐卡声明、组件不写颜色字面量）见
+  `src/styles/AGENTS.md`「v9 质感层」。
+- 页面级只做两件事：根节点挂 `stagger`、原地换内容处挂 `pane-in`。
+  ⚠️ **精修页（`PolishView`）两个都别加** —— 它有 `position:fixed` 的后代
+  （`.page-anchors` / `.fx-menu`），父级带 transform 的那 0.4 秒它们会错位。
+
 ## 边界
 
 **简化 / 披露**

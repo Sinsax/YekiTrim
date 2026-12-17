@@ -33,7 +33,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const MUTATE = process.argv.includes('--mutate')
 
 const PKG = process.env.DHAMPIR_PKG
-  || 'F:/para/Code/Dhampir/dist/dhampir-0.4.0+901bb6a/preview/pkg'
+  || 'F:/Sinsa/Code/Dhampir/dist/dhampir-0.4.0+901bb6a/preview/pkg'
 const DOC = join(root, '.workbuddy', 'yekitrim-handover', 'final.doc.json')
 
 let failures = 0

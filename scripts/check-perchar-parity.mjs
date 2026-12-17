@@ -29,7 +29,7 @@
 //
 // # ⚠️ 前提（不满足就**如实跳过**，不是报红）
 //
-// * 底座二进制在 `F:\para\Code\Dhampir\target\debug\dhampir.exe`（或 `.build` 里那份）；
+// * 底座二进制在 `F:\Sinsa\Code\Dhampir\target\debug\dhampir.exe`（或 `.build` 里那份）；
 // * 有可用的中文字体（底座按**文件名**的族名找字体，见下方 `FONT_DIR`）；
 // * `TMP` 指一个可写目录（Windows 上 Rust 读 `TMP`，**忽略 `TMPDIR`/`TEMP`**）。
 //
@@ -354,7 +354,7 @@ const selfTest = process.argv.includes('--self-test');
 
 const bin = findDhampir();
 if (!bin) {
-  console.log('⚠️ 跳过：找不到底座二进制（`F:\\para\\Code\\Dhampir\\target\\debug\\dhampir.exe`）。');
+  console.log('⚠️ 跳过：找不到底座二进制（`F:\\Sinsa\\Code\\Dhampir\\target\\debug\\dhampir.exe`）。');
   console.log('   这不是判据失败 —— 是底座还没构建。构建后本判据会真跑。');
   console.log(`\n✓ 静态部分 ${passed} 项通过（函数是否导出）`);
   process.exit(0);
@@ -365,7 +365,7 @@ const stale = binaryIsStale(bin);
 if (stale) {
   console.log('✗ 底座的二进制比源码旧 —— 拒绝在此之上判定。');
   console.log(`   比二进制新的源文件：${stale}`);
-  console.log('   请先重建：cd F:/para/Code/Dhampir && cargo build -p dhampir-worker --bin dhampir');
+  console.log('   请先重建：cd F:/Sinsa/Code/Dhampir && cargo build -p dhampir-worker --bin dhampir');
   console.log('   ⚠️ 不跳过、不猜测：旧二进制上的红绿都是**另一个版本**的答案。');
   process.exit(1);
 }

@@ -1,5 +1,6 @@
 <template>
-  <div>
+  <!-- v9：根节点带 `stagger` —— 顶层的几块（错误条 / AI 提示 / 下一步 / 主网格）依次上浮进场 -->
+  <div class="pv-root stagger">
     <!-- 项目不存在（服务端 404）：空态 + 回首页 / 重新导入。
          ⚠️ 其它读取错误**不许**伪装成空态（见 views/AGENTS.md「读失败」），走下面的错误横幅 + 重试。 -->
     <AppEmptyState
@@ -1489,6 +1490,10 @@ onUnmounted(() => {
 .stage-row:hover:not(:disabled) { background:var(--bg-soft); }
 .stage-row:disabled { opacity:.55; cursor:not-allowed; }
 .stage-row.on { border-color:var(--line-soft); }
+/* v9：正在跑的那一阶段 —— 圆点外圈一圈涟漪（与首页播放键同一套呼吸语言） */
+.stage-row.active .stage-dot { position:relative; }
+.stage-row.active .stage-dot::after { content:''; position:absolute; inset:-1.5px; border-radius:inherit;
+  pointer-events:none; border:1.5px solid var(--main); animation:ring-pulse 1.8s var(--ease-out) infinite; }
 .stage-dot {
   flex:none; width:20px; height:20px; border-radius:var(--r-full);
   display:flex; align-items:center; justify-content:center;

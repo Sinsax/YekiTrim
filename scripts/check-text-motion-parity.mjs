@@ -37,7 +37,7 @@ import { fileURLToPath } from 'node:url';
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => readFileSync(join(repo, rel), 'utf8');
 
-/// Dhampir 仓与本仓是**平级目录**（都在 `F:/para/Code/` 下）。
+/// Dhampir 仓与本仓是**平级目录**（都在 `F:/Sinsa/Code/` 下）。
 ///
 /// ⚠️⚠️ **2026-10-30 实测更正**：本地 `../Dhampir` 是 `v0.1.0+6`（host_api **6**），
 ///    `crates/dhampir-timeline/src/text_motion.rs` **整个文件都不存在**

@@ -43,7 +43,7 @@ import { createRequire } from 'node:module';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
-const DHAMPIR = process.env.DHAMPIR_DIR ?? 'F:/para/Code/Dhampir';
+const DHAMPIR = process.env.DHAMPIR_DIR ?? 'F:/Sinsa/Code/Dhampir';
 const BIN = join(DHAMPIR, 'target', 'debug', 'dhampir.exe');
 const FONT_DIR = join(DHAMPIR, '.workbuddy-tmp', 'p4fonts');
 
@@ -104,7 +104,7 @@ try {
   }
   if (newest > binTime) {
     console.error(`✗ 底座二进制比源码旧（${file}）—— 拒绝在旧二进制上判定。`);
-    console.error('  先重建：cd F:/para/Code/Dhampir && cargo build -p dhampir-worker --bin dhampir');
+    console.error('  先重建：cd F:/Sinsa/Code/Dhampir && cargo build -p dhampir-worker --bin dhampir');
     process.exit(3);
   }
 }

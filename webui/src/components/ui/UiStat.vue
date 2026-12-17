@@ -2,14 +2,17 @@
   <!-- 指标块：一个数字 + 一个标签（+ 可选说明）。首页统计条 / 用量页共用。
        `tone` 只改数字颜色，背景一律走卡片，不做彩色大色块（"别把大面积 UI 染橙"）。 -->
   <div class="ustat" :class="[`t-${tone}`]">
-    <span class="ustat-value">{{ value }}<span v-if="unit" class="ustat-unit">{{ unit }}</span></span>
+    <!-- v9：数字从 0 滚到目标值（`—` 这类非数字原样显示，不滚）；`tabular-nums` 保证滚动时字宽不跳 -->
+    <span class="ustat-value">{{ shown }}<span v-if="unit" class="ustat-unit">{{ unit }}</span></span>
     <span class="ustat-label">{{ label }}</span>
     <span v-if="hint" class="ustat-hint" :title="hint">{{ hint }}</span>
   </div>
 </template>
 
 <script setup>
-defineProps({
+import { useCountUp } from '../../composables/useCountUp'
+
+const props = defineProps({
   value: { type: [String, Number], required: true },
   label: { type: String, required: true },
   unit: { type: String, default: '' },
@@ -17,6 +20,8 @@ defineProps({
   /** 'default' | 'ok' | 'warn' | 'main' */
   tone: { type: String, default: 'default' }
 })
+
+const shown = useCountUp(() => props.value)
 </script>
 
 <style scoped>

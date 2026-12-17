@@ -1,6 +1,6 @@
 # 重验 B：§5 `elements` 元素系统（三列核实）
 
-> **只读审计**，未改任何代码。仓：`F:\para\Code\YekiTrim`。
+> **只读审计**，未改任何代码。仓：`F:\Sinsa\Code\YekiTrim`。
 > 起因：`polish-upgrade-consolidated.md` 的 25 项总表**只用了单列 ✅**
 > （判据 = "代码在 + 有消费者"），**这个判据掩盖了"有消费者、没有生产者"**
 > （实例：`§18-A 特写` 标 ✅，但 `llm/segment.rs` 的 zoom 选项里根本没有「特写」）。

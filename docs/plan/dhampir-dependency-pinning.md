@@ -1,7 +1,7 @@
 # Dhampir 依赖钉固方案（v0.3.2 起）
 
 > 状态：**待 GitHub 建仓后落地**。本文是执行清单，不是已完成的事实。
-> 前置：`F:\para\Code\dhampir` 已上传 GitHub 并发布首个带产物的 Release。
+> 前置：`F:\Sinsa\Code\dhampir` 已上传 GitHub 并发布首个带产物的 Release。
 
 ## 0. 为什么不是「拉最新」
 

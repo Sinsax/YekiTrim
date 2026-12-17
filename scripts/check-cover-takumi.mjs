@@ -172,7 +172,7 @@ if (has('mutate')) {
   process.exit(good ? 0 : 1)
 }
 
-const EXE = opt('exe', 'F:\\para\\Code\\YekiTrim\\target\\cl\\debug\\yekitrim.exe')
+const EXE = opt('exe', 'F:\\Sinsa\\Code\\YekiTrim\\target\\cl\\debug\\yekitrim.exe')
 const FONT = opt('font', 'C:\\Windows\\Fonts\\msyh.ttc')
 const WORK = opt('work', path.join(os.tmpdir(), 'yekitrim-cover-gate'))
 const PROJECT = opt('project', process.env.VTEDIT_COVER_FIXTURE || '')

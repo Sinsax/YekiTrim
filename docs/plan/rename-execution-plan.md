@@ -307,7 +307,7 @@ vtrim  -> yekitrim
 
 ### ✅ 已完成：仓库**目录名**（原「唯一未完成项」）
 
-`F:\para\Code\V-Trim` → `F:\para\Code\YekiTrim` **已由用户在会话外执行成功**。
+`F:\Sinsa\Code\V-Trim` → `F:\Sinsa\Code\YekiTrim` **已由用户在会话外执行成功**。
 
 原阻塞原因（存档）：Windows 报 `另一个程序正在使用此文件，进程无法访问`——
 持有者是**当时的 DSH 会话本身**（工作区根 = 会话 CWD，进程活着就占着），**在会话内部无法释放**，

@@ -18,14 +18,14 @@
 // 而**把函数扒出来喂一个记录型 ctx** 就能确定性地验 —— 这条判据就是这么做的。
 //
 // ⚠️ 它读的是**底座仓**的文件：找不到底座仓时**SKIP**（本仓常规门禁不该因为兄弟仓不在而红，
-//    与 `check-cover-takumi.mjs` 同一条口径）。底座根按 `DHAMPIR_ROOT` → 默认 `F:/para/Code/Dhampir`。
+//    与 `check-cover-takumi.mjs` 同一条口径）。底座根按 `DHAMPIR_ROOT` → 默认 `F:/Sinsa/Code/Dhampir`。
 //
 // 用法：
 //   node scripts/check-dhampir-preview-ring.mjs
 //   node scripts/check-dhampir-preview-ring.mjs --self-test
 import { readFileSync, existsSync } from 'node:fs'
 
-const DH = process.env.DHAMPIR_ROOT || 'F:/para/Code/Dhampir'
+const DH = process.env.DHAMPIR_ROOT || 'F:/Sinsa/Code/Dhampir'
 const ENGINE = DH + '/web/engine.js'
 if (!existsSync(ENGINE)) {
   console.log('· SKIP：没找到底座仓的 web/engine.js（设 DHAMPIR_ROOT 指到 Dhampir 仓根）')

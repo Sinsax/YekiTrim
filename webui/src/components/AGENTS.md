@@ -28,6 +28,9 @@
   ⚠️ **已删、别捡回来**：模型行的能力手填（输入模态/温度/输出字段/推理写法/档位表）、每模型 `extra_params`
   （连 `extra.js` 一起删）、链路页「默认参数」块与 `LlmParamFields.vue`。参数全归链路。
   ⚠️ **推理没有「跟随」档**（缺省 `off`）；链路表「用哪支」仍是一个分组下拉（值 = `接口|模型`）。
+  ⚠️ **推理下拉默认全 7 档**（2026-11-29，`caps.js::levelOptions`）：能力面只做**减法**（`only_reasoning` /
+  `can_disable:false` 才摘掉 `off`）。声明得少的家（方舟订阅网关、只报一支档的中转）以前整列只剩「关」
+  ——别再按 `levels` 裁剪候选；未声明档位由传输层按档位名尽力发送（见 `crates/yekitrim-llm/AGENTS.md`）。
 - 新控件带 `data-cap`；高级项用 `useDisclosure`/`<details>` 默认折叠，隐藏 ≠ 删除。
 
 ### 共享原语（`components/ui/`，v6）

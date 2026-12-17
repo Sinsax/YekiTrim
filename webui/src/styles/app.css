@@ -44,11 +44,15 @@ input, select { font-family:inherit; }
 }
 
 /* 背景纹理：蜘蛛网线（45° 双线交叉）—— 哥特基调，替换原来的手绘圆点
-   ⚠️ 走 --tex 变量，这样暗色模式下自动换成提亮的值（暗底上 .05 的黑线看不见） */
+   ⚠️ 走 --tex 变量，这样暗色模式下自动换成提亮的值（暗底上 .05 的黑线看不见）
+   v9：整面平铺的网线会跟内容抢注意力，改成**只在四角/边缘浮现**（中心渐隐成干净底色）——
+   读者余光里是网，视线落点处是空的。`mask-image` 不改变任何布局，纯装饰层。 */
 body::after { content:''; position:fixed; inset:0; pointer-events:none; z-index:0;
   background-image:linear-gradient(45deg,var(--tex) 1px,transparent 1px),
                    linear-gradient(-45deg,var(--tex) 1px,transparent 1px);
-  background-size:18px 18px; }
+  background-size:18px 18px;
+  -webkit-mask-image:radial-gradient(ellipse 82% 74% at 50% 44%, transparent 0%, #000 100%);
+          mask-image:radial-gradient(ellipse 82% 74% at 50% 44%, transparent 0%, #000 100%); }
 .wrap { position:relative; z-index:1; }
 
 /* ---------- 按钮 ---------- */
@@ -464,8 +468,13 @@ iframe.preview { width:100%; height:75vh; border:0; border-radius:12px; backgrou
 .side-brand { display:flex; align-items:center; gap:10px; padding:14px 16px 8px; cursor:pointer; }
 /* 品牌标容器：与登录页同理 —— 去掉渐变圆底，只留尺寸（正式 logo 自带留白）。 */
 /* 46px：折叠轨宽 64px，左右各留 9px；展开态 268px 更宽松。 */
-.brand-logo { width:46px; height:46px; display:flex; align-items:center; justify-content:center; flex:none; }
-.brand-logo > img { width:100%; height:100%; object-fit:contain; display:block; }
+.brand-logo { position:relative; isolation:isolate; width:46px; height:46px; display:flex; align-items:center; justify-content:center; flex:none; }
+/* v9：品牌标后面垫一圈会呼吸的橙瞳光晕（logo 自身不改，只让它"亮"起来） */
+.brand-logo::before { content:''; position:absolute; inset:-7px; z-index:-1; border-radius:50%;
+  background:radial-gradient(circle, var(--main-glow) 0%, transparent 68%);
+  animation:aura-breathe 5.2s var(--ease-in-out) infinite alternate; }
+@keyframes aura-breathe { from { opacity:.45; transform:scale(.92); } to { opacity:1; transform:scale(1.06); } }
+.brand-logo > img { position:relative; width:100%; height:100%; object-fit:contain; display:block; }
 .brand-name { font-size:14px; font-weight:700; color:var(--main-deep); line-height:1.2; }
 .brand-sub { font-size:10px; color:var(--ink-faint); letter-spacing:.14em; }
 .newproj { margin:2px 10px 6px; padding:9px 12px; border-radius:var(--r-sm); border:1.5px dashed var(--main);
@@ -612,3 +621,178 @@ iframe.preview { width:100%; height:75vh; border:0; border-radius:12px; backgrou
    它本来就是"滑杆 + 度数 +（可选）默认"，属于控件列 ⇒ 显式钉到第 2 列。
    实测这一条让「排版 + 角度」这块再矮一行（见 check-sticker-picker-layout 的 ③）。 */
 .props-panel > .angle-row { grid-column: 2; }
+
+/* ============================================================================
+   v9 质感层（2026-12）—— 光 / 表面 / 动效编排
+   ----------------------------------------------------------------------------
+   只做三件事：① 给页面一层会呼吸的氛围光；② 让卡片与按钮「被光照到」；
+   ③ 把进出场的节奏统一成一套原语（`.rise` / `.stagger` / `.pane-in`）。
+
+   ⚠️ 三条纪律（与 styles/AGENTS.md 同源）：
+     · **不新增色相** —— 一律用 tokens.css 里成对的亮/暗变量，组件里不写颜色字面量；
+     · **不给 `.content` 加 transform** —— 它会给 `position:fixed` 的后代造出新的包含块
+       （弹层 / 回到顶部会瞬间错位）。进场的位移只加在**页面自己的块**上（`.stagger`）；
+     · **全部动效都能被顶部的 `prefers-reduced-motion` 块压平**（那里限时长 + 限次数）。
+   ============================================================================ */
+
+/* ---------- 氛围光：橙瞳主光斑 + 金发副光斑，缓慢漂移 ---------- */
+body::before {
+  content:''; position:fixed; inset:-30vh -10vw; z-index:0; pointer-events:none;
+  background:
+    radial-gradient(42vw 38vh at 14% 12%, var(--glow-a), transparent 68%),
+    radial-gradient(38vw 42vh at 88% 90%, var(--glow-b), transparent 70%);
+  animation:aura-drift 28s var(--ease-in-out) infinite alternate;
+}
+@keyframes aura-drift {
+  from { transform:translate3d(0,0,0) scale(1); }
+  to   { transform:translate3d(2.5%,1.5%,0) scale(1.08); }
+}
+
+/* ---------- 卡片：纸感顶光 + 指针聚光 ----------
+   `--mx/--my` 由 `composables/spotlight.js` 写在**被指针扫到的那张卡**上（内联样式），
+   没扫到的卡用这里的默认值（-999px = 光斑落在卡外 = 等于没有）。
+   ⚠️ 默认值必须**每张卡自己声明**（不能靠继承）：否则嵌套卡片会继承外层的坐标，
+   在自己没有指针时也亮一团错位的光。 */
+.card, .pcard, .modal, .dialog-modal, .login-card { --mx:-999px; --my:-999px; }
+.card, .pcard, .modal, .dialog-modal, .login-card {
+  background-color:var(--card);
+  background-image:
+    radial-gradient(480px circle at var(--mx) var(--my), var(--spot), transparent 62%),
+    linear-gradient(180deg, var(--wash), transparent 46%);
+}
+.card { box-shadow:var(--e-1), inset 0 1px 0 var(--sheen); }
+/* 可点卡片：抬起 + 主色投影，位移比 v6 略大（-2px），按压时回到原位 */
+.card.is-clickable { transition:box-shadow var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease),
+  transform var(--dur-base) var(--ease), background-color var(--dur-base) var(--ease); }
+.card.is-clickable:hover { box-shadow:var(--e-2), inset 0 1px 0 var(--sheen); border-color:var(--main-glow);
+  transform:translateY(-2px); }
+.card.is-clickable:active { transform:translateY(0); box-shadow:var(--e-1); }
+
+/* ---------- 按钮：主按钮扫光 + 全体按压反馈 ----------
+   扫光用 `z-index:-1` 的伪元素 + `isolation:isolate` —— 它画在按钮**自己的底色之上、
+   文字之下**，不需要额外包一层 DOM。`overflow:hidden` 把光带裁在胶囊里。 */
+.btn-primary, .mini-btn.primary { position:relative; overflow:hidden; isolation:isolate; }
+.btn-primary::after, .mini-btn.primary::after {
+  content:''; position:absolute; top:-60%; bottom:-60%; left:0; width:42%; z-index:-1; pointer-events:none;
+  background:linear-gradient(100deg, transparent, var(--shine), transparent);
+  transform:translateX(-140%) skewX(-18deg);
+  transition:transform var(--dur-xl) var(--ease-out);
+}
+.btn-primary:not(:disabled):hover::after, .mini-btn.primary:not(:disabled):hover::after {
+  transform:translateX(260%) skewX(-18deg);
+}
+/* 次按钮：悬停时抬 1px 并带一层薄影（原来是纯换色，缺"可点"的物理感） */
+.btn:not(.btn-primary):not(:disabled):hover { box-shadow:var(--e-1); transform:translateY(-1px); }
+.mini-btn { transition:color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
+  background-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease),
+  box-shadow var(--dur-fast) var(--ease); }
+.mini-btn:not(:disabled):active { transform:scale(.96); }
+
+/* ---------- 分段控件 / 页签：选中项弹一下，下划线从左长出来 ---------- */
+.seg > button, .seg > a { transition:background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+  transform var(--dur-fast) var(--ease); }
+.seg > button:active, .seg > a:active { transform:scale(.96); }
+.seg > .on, .seg > .router-link-active { animation:seg-pop var(--dur-base) var(--ease-spring); }
+@keyframes seg-pop { from { transform:scale(.92); } to { transform:none; } }
+.tab.on::after, .tab.active::after { transform-origin:left center;
+  animation:tab-grow var(--dur-slow) var(--ease-out); }
+@keyframes tab-grow { from { transform:scaleX(0); } to { transform:scaleX(1); } }
+
+/* ---------- 表单：hover 描边（focus 仍是主色光晕，两者不叠加） ---------- */
+input:not([type="range"]):not([type="checkbox"]):hover:not(:focus):not(:disabled),
+select:hover:not(:focus):not(:disabled),
+textarea:hover:not(:focus):not(:disabled) { border-color:var(--line-strong); }
+.switch { transition:background-color var(--dur-base) var(--ease); }
+.switch::after { transition:left var(--dur-base) var(--ease-spring), width var(--dur-fast) var(--ease); }
+.switch:active::after { width:16px; }
+input[type="range"]::-webkit-slider-thumb { transition:transform var(--dur-fast) var(--ease),
+  box-shadow var(--dur-fast) var(--ease); }
+input[type="range"]:hover::-webkit-slider-thumb { transform:scale(1.15); }
+input[type="range"]:active::-webkit-slider-thumb { transform:scale(1.25); box-shadow:0 0 0 5px var(--main-soft); }
+
+/* ---------- 表格：整行悬停底色（原来只有静态斑马线感，扫读时不知道自己在哪一行） ---------- */
+.tb tbody tr { transition:background-color var(--dur-fast) var(--ease); }
+.tb tbody tr:hover > td { background:var(--bg-soft); }
+
+/* ---------- 侧栏：悬停时整条轻推 2px，"这行可以点"不用靠底色说 ---------- */
+.proj-head { transition:background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+  transform var(--dur-fast) var(--ease); }
+.snode { transition:background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+  transform var(--dur-fast) var(--ease); }
+.snode:hover { transform:translateX(2px); }
+.foot-item { transition:background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+  transform var(--dur-fast) var(--ease); }
+.foot-item:hover { transform:translateX(2px); }
+/* 「运行中」红点：一圈向外扩散的涟漪（`.rdot` 的定位/尺寸在 SideNav 的 scoped 里） */
+.rdot, .red-dot { animation:dot-pulse 1.6s var(--ease-out) infinite; }
+@keyframes dot-pulse {
+  0%   { box-shadow:0 0 0 0 var(--red); }
+  70%  { box-shadow:0 0 0 6px transparent; }
+  100% { box-shadow:0 0 0 0 transparent; }
+}
+/* 阶段节点完成打勾：出现时弹一下（`✓` 是 v-if/文本切换，重渲染时播一次） */
+.snode.done .ic { animation:seg-pop var(--dur-slow) var(--ease-spring); }
+
+/* ---------- 弹层 / 抽屉 / Toast：遮罩淡入 + 面板进场 ----------
+   ⚠️ 遮罩上的 `backdrop-filter` 与面板的 `transform` 都会给后代造出新的包含块 ——
+   这两类元素里的 `position:fixed` 子元素本来就以它们为参照，没有可被移动的。 */
+.modal-backdrop, .drawer-mask { backdrop-filter:blur(3px); animation:fade-in var(--dur-base) var(--ease) backwards; }
+.modal, .dialog-modal { animation:pop-in var(--dur-base) var(--ease-spring) backwards; }
+.drawer { animation:drawer-in var(--dur-slow) var(--ease-out) backwards; }
+@keyframes fade-in { from { opacity:0; } to { opacity:1; } }
+@keyframes pop-in { from { opacity:0; transform:translateY(10px) scale(.97); } to { opacity:1; transform:none; } }
+@keyframes drawer-in { from { transform:translateX(24px); opacity:0; } to { transform:none; opacity:1; } }
+/* `<details>` 展开的内容块：淡入 + 轻微上浮（展开是"新东西出现"，该有一次进场） */
+.details-card[open] .evbody { animation:rise-in var(--dur-base) var(--ease-out) backwards; }
+
+/* ---------- 进场原语 ----------
+   `.rise`     = 单块进场；`.stagger > *` = 一组块依次进场（每块错开 45ms，封顶 12 档）。
+   ⚠️ 填充模式是 **`backwards` 而不是 `both`**：
+     · `backwards` = 延迟期间先停在首帧（还没轮到的块保持隐藏，不会先闪一下再动）；
+     · 播完把控制权**还给正常样式** —— 若用 `forwards`/`both`，`transform:none` 会一直占着
+       `transform` 属性，卡片自己的 `:hover { transform:translateY(-2px) }` 就**再也抬不起来**
+       （动画值压过普通声明，实测过：整面卡片墙悬停没反应）。
+     · 终态本身没有任何 transform ⇒ 也不会给后代留一个"新的包含块"。 */
+.rise { animation:rise-in var(--dur-lg) var(--ease-out) backwards; }
+.stagger > * { animation:rise-in var(--dur-lg) var(--ease-out) backwards; }
+.stagger > *:nth-child(1)  { animation-delay:0ms; }
+.stagger > *:nth-child(2)  { animation-delay:45ms; }
+.stagger > *:nth-child(3)  { animation-delay:90ms; }
+.stagger > *:nth-child(4)  { animation-delay:135ms; }
+.stagger > *:nth-child(5)  { animation-delay:180ms; }
+.stagger > *:nth-child(6)  { animation-delay:225ms; }
+.stagger > *:nth-child(7)  { animation-delay:270ms; }
+.stagger > *:nth-child(8)  { animation-delay:315ms; }
+.stagger > *:nth-child(9)  { animation-delay:360ms; }
+.stagger > *:nth-child(10) { animation-delay:405ms; }
+.stagger > *:nth-child(11) { animation-delay:450ms; }
+.stagger > *:nth-child(n+12) { animation-delay:495ms; }
+@keyframes rise-in { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+/* 面板原地切换（同一位置换内容）：只做淡入 + 4px 位移，比整块进场更轻 */
+.pane-in { animation:pane-in var(--dur-base) var(--ease-out) backwards; }
+@keyframes pane-in { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+/* 左侧强调条「从中间往上下长出来」：当前项目 / 当前来源 / 当前分区共用一条 */
+@keyframes accent-grow { from { transform:scaleY(0); opacity:.4; } to { transform:none; opacity:1; } }
+/* 一圈向外扩散的涟漪（播放键 / 头像那类"可以继续"的呼吸提示） */
+@keyframes ring-pulse {
+  0%   { transform:scale(1); opacity:.5; }
+  70%, 100% { transform:scale(1.6); opacity:0; }
+}
+
+/* ---------- 滚动条 / 选中文字：全站统一的细轨 ---------- */
+* { scrollbar-width:thin; scrollbar-color:var(--scroll-thumb) transparent; }
+::-webkit-scrollbar { width:10px; height:10px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:var(--scroll-thumb); border:3px solid transparent;
+  background-clip:content-box; border-radius:var(--r-full); }
+::-webkit-scrollbar-thumb:hover { background:var(--scroll-thumb-hover); background-clip:content-box; }
+::-webkit-scrollbar-corner { background:transparent; }
+::selection { background:var(--sel-bg); color:var(--ink); }
+
+/* 减少动态效果：氛围光与涟漪是**常驻循环**动画，别让它一直跑（顶部的全局块只限时长/次数，
+   这里直接把这两个装饰关掉；其余一次性进场的由全局块压成瞬时完成）。 */
+@media (prefers-reduced-motion: reduce) {
+  body::before { animation:none; }
+  .brand-logo::before { animation:none; }
+  .rdot, .red-dot { animation:none; }
+}

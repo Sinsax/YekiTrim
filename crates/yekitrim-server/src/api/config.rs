@@ -1324,12 +1324,33 @@ pub(super) async fn llm_test(
     }];
     plain.active = plain.providers[0].id.clone();
     let start = std::time::Instant::now();
-    let test_ok = yekitrim_core::detection::test_llm(&plain, "ping").await.is_ok();
+    // ⚠️ **不许把上游错误吞掉**（2026-11-29 实测）：方舟订阅网关在 `model` 空着时回
+    //    400 `MissingParameter: missing model parameter`，而界面只看到「LLM 连接失败 (229ms)」——
+    //    用户没法知道是模型名没填。`test_llm` 的 Err 里已经带状态码 + 上游原文
+    //    （`client.rs` 的 `anyhow::bail!("LLM API 返回 {status}: {text}")`），原样透出；
+    //    `model` 为空这种最常见的原因单独点名。
+    let result = yekitrim_core::detection::test_llm(&plain, "ping").await;
     let latency_ms = start.elapsed().as_millis() as u64;
-    if test_ok {
-        ok(serde_json::json!({ "ok": true, "latency_ms": latency_ms, "model": conn.model, "provider": conn.provider }))
-    } else {
-        Err(err(StatusCode::INTERNAL_SERVER_ERROR, format!("LLM 连接失败 ({latency_ms}ms)")))
+    match result {
+        Ok(_) => ok(serde_json::json!({
+            "ok": true,
+            "latency_ms": latency_ms,
+            "model": conn.model,
+            "provider": conn.provider,
+        })),
+        Err(e) => {
+            let model_empty = conn.model.trim().is_empty();
+            let model = if model_empty { "(空)" } else { conn.model.as_str() };
+            let hint = if model_empty {
+                " —— 模型名是空的（很多网关直接回 400 MissingParameter）：先在「模型」里填一支"
+            } else {
+                ""
+            };
+            Err(err(
+                StatusCode::BAD_GATEWAY,
+                format!("LLM 连接失败 ({latency_ms}ms) · model={model}{hint} · 上游原文：{e:#}"),
+            ))
+        }
     }
 }
 

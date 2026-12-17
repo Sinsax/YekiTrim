@@ -254,7 +254,7 @@ mkdir -p .workbuddy/llm-prodrate/data/users/1/.yekitrim
 #    llm.toml：base_url / api_key / model=deepseek-v4.1-flash / temperature=0 / seed=42
 
 # 2. 建工程（真 init，非手搭）
-export YEKITRIM_DATA_DIR="F:/para/Code/YekiTrim/.workbuddy/llm-prodrate/data"
+export YEKITRIM_DATA_DIR="F:/Sinsa/Code/YekiTrim/.workbuddy/llm-prodrate/data"
 ./target/debug/yekitrim.exe polish init "$(pwd)/.workbuddy/llm-prodrate/proj"
 
 # 3. 放素材：clip.mp4（ffmpeg testsrc 95s）+ data/subtitles.json（32 条）

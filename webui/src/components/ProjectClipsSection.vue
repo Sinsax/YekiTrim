@@ -66,7 +66,8 @@
          热度是数值（两边都算得出来），所以重新检测后剩下的旧片段也能一起参与排序。
          未剪切事件没有缩略图，动作是「剪切 / 编辑」，带一枚「未剪切」chip 作区分；
          已剪卡片先认自己的 clip.json（`orphan` = 独立片段），不会跟着新事件改名。 -->
-    <div class="grid cols-3" :class="`wall-${density}`">
+    <!-- v9：`stagger` = 卡片依次上浮进场（每张错开 45ms、封顶 12 档）；换筛选后新出现的卡才播 -->
+    <div class="grid cols-3 stagger" :class="`wall-${density}`">
       <template v-for="it in shownItems" :key="it.id">
         <div
           v-if="it.kind === 'clip'"

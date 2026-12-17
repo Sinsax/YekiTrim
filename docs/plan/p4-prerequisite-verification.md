@@ -228,7 +228,7 @@ exit=0
 ### 6.1 `--print after_move:filepath` ✅ 成立
 
 ```
-stdout 回报：F:\para\Code\YekiTrim\.workbuddy\p4-verify\dl\BV12N4y1M7rh.mp4
+stdout 回报：F:\Sinsa\Code\YekiTrim\.workbuddy\p4-verify\dl\BV12N4y1M7rh.mp4
 fs 命中    ：存在=True   大小=19,447,680B
 耗时 6.8s，附产物封面 BV12N4y1M7rh.jpg (204,833B)
 ffprobe    ：mov,mp4, duration=313.557  stream: hevc 640x360 / aac

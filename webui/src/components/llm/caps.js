@@ -9,10 +9,11 @@
 //      也是"不认识的老网关不许被猜成支持图片"那条保守口径）；`declared:false` = 服务端**没说**。
 //    · 未知档位 / 未知 wire **原样留着**（不丢、也不猜）。
 //
-// ⚠️ **档位顺序按规格排**（off→minimal→low→medium→high→xhigh→**max**），认不出的档位按服务端给的原序追加；
-//    **只排不改集合** —— 「档位下拉的选项数 == levels 的条数」仍是判据。
-// ⚠️ **下拉选项完全由能力面派生**：`levels` 的键就是全部候选，`can_disable:false` / `only_reasoning:true`
-//    时把 `off` 摘掉（关不掉就别摆）；**`can_disable` 缺失/null = 未声明 ⇒ 按老行为**（R4）。
+// ⚠️ **下拉默认给全部 7 档**（2026-11-29 用户口径：「默认提供接口所有强度」）：
+//    能力面只做**减法** —— `can_disable:false` / `only_reasoning:true` 时把 `off` 摘掉，别的一律补齐。
+//    声明过的档位只用于「按声明值发送 / 标明服务端默认档」，**不再裁剪候选**：
+//    说少了的家（方舟订阅网关、只报一支档的中转）以前整列只剩「关」，用户压根选不到 high。
+// ⚠️ **`can_disable` 缺失/null = 未声明 ⇒ 按老行为**（R4：不因为缺字段就把「关闭」拿掉）。
 
 /** 档位的显示名（认不出的档位原样显示 key，不丢也不猜）。 */
 export const LEVEL_ZH = { off: '关思考', minimal: '最小', low: '低', medium: '中', high: '高', xhigh: '极高', max: '最高' }
@@ -21,7 +22,8 @@ export const LEVEL_ZH = { off: '关思考', minimal: '最小', low: '低', mediu
 const LEVEL_ORDER = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 
 /** 档位**词表**（内部枚举的固定顺序）：给"模型目录里那条档位行"的《档位》下拉用。
- *  ⚠️ 它**不是**某个模型的能力清单 —— 那个只来自能力面的 `levels`（`visibleLevels`）。 */
+ *  ⚠️ 它**不是**候选清单 —— 下拉默认是**全档**，能力只做减法（`levelOptions`）；`levels` 只用于
+ *     标明服务端认哪几档、以及传输层按声明值发送（声明得少不代表用户不能选，见 2026-11-29 口径）。 */
 export const LEVEL_VOCAB = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 
 /** 输入模态的显示名。 */
@@ -154,12 +156,12 @@ export function disableBlocked(caps) {
   return caps.onlyReasoning === true || caps.canDisable === false
 }
 
-/** 下拉该画哪些档位：**就是能力面给的那份清单**，只把"关不掉"时的 `off` 摘掉。
- *  ⚠️ 不补齐、不裁剪别的档 —— 「选项数 == levels 条数」仍是判据（关得掉时逐项相等）。 */
-export function visibleLevels(caps) {
-  if (!caps) return []
-  const levels = Array.isArray(caps.levels) ? caps.levels : []
-  return disableBlocked(caps) ? levels.filter((l) => l !== 'off') : levels
+/** 下拉该画哪些档位：**默认全部 7 档**，能力面只做减法（`only_reasoning` / `can_disable:false` ⇒ 摘掉 `off`）。
+ *  ⚠️ 不再"按 `levels` 裁剪"：那是「选项数 == levels 条数」的旧判据，代价是**声明得少的模型只剩「关」**
+ *     （方舟订阅网关压根不报档位，一行下来就没得选）。传输层对未声明的档位按档位名尽力发送
+ *     （见 `crates/yekitrim-llm/src/wire.rs::apply_reasoning`），方言不认就由界面照实报上游原文。 */
+export function levelOptions(caps) {
+  return disableBlocked(caps) ? LEVEL_VOCAB.filter((l) => l !== 'off') : LEVEL_VOCAB.slice()
 }
 
 /** 「关不掉」那句灰字的正文（空串 = 不显示）。 */

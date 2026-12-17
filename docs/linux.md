@@ -117,7 +117,7 @@ for f in webui/scripts/check-*.mjs scripts/check-preview-audio.mjs; do node "$f"
 | 判据 | 缺什么 | 处理 |
 |---|---|---|
 | `scripts/check-39-tiers.mjs` | Dhampir v7 的 `per_char_out_frames / scale_curve / scale_cycle_ms` 与 `.evidence/` 真机图 | 换 v7 底座产物（本仓期望 7） |
-| `scripts/check-39-tiers-pixels.mjs` | Windows `dhampir.exe`（脚本写死 `F:/para/...`） | 在 Windows 侧跑，或改脚本的候选路径 |
+| `scripts/check-39-tiers-pixels.mjs` | Windows `dhampir.exe`（脚本写死 `F:/Sinsa/...`） | 在 Windows 侧跑，或改脚本的候选路径 |
 | `scripts/check-perchar-stagger.mjs` | 同上 | 同上 |
 | `scripts/check-dhampir-wiring.mjs` | 底座 `HOST_API_VERSION` = 7（本地是 6） | 换 v7 底座 |
 | `scripts/check-text-motion-parity.mjs` | 底座仓没有 `text_motion.rs`（v6） | 换 v7 底座 |

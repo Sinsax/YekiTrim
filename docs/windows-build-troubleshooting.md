@@ -46,12 +46,12 @@ stdout 被丢掉。于是**真正的原因永远到不了终端**。
 
 ```bat
 :: 1) 根目录标签改回 Medium（(OI)(CI) 让新建的文件/目录都跟着是 Medium）
-icacls F:\para\Code\YekiTrim /setintegritylevel (OI)(CI)M
+icacls F:\Sinsa\Code\YekiTrim /setintegritylevel (OI)(CI)M
 
 :: 2) 旧的 target 必须「改名后删」，不能就地重标：
 ::    那棵树里带着 Everyone:(DENY)(S,DC)，icacls 拿不到句柄
-ren F:\para\Code\YekiTrim\target target-poisoned
-rmdir /s /q F:\para\Code\YekiTrim\target-poisoned
+ren F:\Sinsa\Code\YekiTrim\target target-poisoned
+rmdir /s /q F:\Sinsa\Code\YekiTrim\target-poisoned
 
 :: 3) 重建（此时的 build script 才是 Medium）
 cargo build --bin yekitrim
@@ -60,8 +60,8 @@ cargo build --bin yekitrim
 验证（必须显式量，别只看构建成功）：
 
 ```bat
-icacls F:\para\Code\YekiTrim            :: Mandatory Label\Medium Mandatory Level
-icacls F:\para\Code\YekiTrim\target\debug\build\bzip2-sys-*\build-script-build.exe
+icacls F:\Sinsa\Code\YekiTrim            :: Mandatory Label\Medium Mandatory Level
+icacls F:\Sinsa\Code\YekiTrim\target\debug\build\bzip2-sys-*\build-script-build.exe
 ```
 
 ## 别照抄的两句错话（本次走过的弯路）

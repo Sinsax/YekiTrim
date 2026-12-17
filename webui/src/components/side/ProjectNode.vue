@@ -199,10 +199,14 @@ function toggle() {
    太接近，所以左边再加一条 `--main` 强调条、名字走 `--pink-text`。
    选择器必须比 `.proj-head:hover`（同为 scoped (0,2,0)）更特指，否则鼠标一放上去就被 hover 底色盖掉 */
 .proj.on .proj-head { position:relative; background:var(--main-soft); }
+/* v9：强调条**从中间往上下长出来**（切项目时看得见"焦点落到这里"），不是一开始就摆在那。
+   关键帧 `accent-grow` 在 app.css 的 v9 段里（侧栏 / 来源导航 / 设置分区共用一条）。 */
 .proj.on .proj-head::before { content:''; position:absolute; left:0; top:4px; bottom:4px; width:3px;
-  border-radius:0 var(--r-full) var(--r-full) 0; background:var(--main); }
+  border-radius:0 var(--r-full) var(--r-full) 0; background:var(--main);
+  animation:accent-grow var(--dur-slow) var(--ease-out) backwards; }
 .proj.on .proj-head .nm { color:var(--pink-text); }
 .proj.on .proj-head .tw { color:var(--main-deep); }
 .snode.size-node { color:var(--ink-faint); font-size:11px; cursor:default; }
-.snode.size-node:hover { background:transparent; color:var(--ink-faint); }
+/* 「占用」那行不是可点的：v9 的悬停轻推（app.css `.snode:hover`）也要在这里按掉 */
+.snode.size-node:hover { background:transparent; color:var(--ink-faint); transform:none; }
 </style>
