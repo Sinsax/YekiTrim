@@ -92,9 +92,15 @@
            ⚠️ **本地模式（`--local-no-auth`）下整块换掉**：那里没有"某个人"可显示 —— 那个 `admin`
            只是内部账号，用户也根本没"登录"进来；会话也不存在，所以没有可退的东西。
            用户口径：本地模式**不显示 admin、不显示图标**，只留一句状态。 -->
-      <div v-if="!collapsed" class="user-chip" :class="{ local: localNoAuth }">
-        <span v-if="localNoAuth" class="local-mark" title="本地模式：免登录，仅本机可访问">本地模式</span>
-        <template v-else>
+      <template v-if="!collapsed">
+        <div v-if="localNoAuth" class="user-chip local" role="status" title="本地模式：免登录，仅本机可访问">
+          <span class="local-signal" aria-hidden="true"></span>
+          <span class="local-copy">
+            <b>本地模式</b>
+            <small>免登录 · 仅本机可访问</small>
+          </span>
+        </div>
+        <div v-else class="user-chip">
           <span class="av">{{ initialOf(authState.user?.username || '?') }}</span>
           <span class="nm">
             <b>{{ authState.user?.username }}</b>
@@ -103,19 +109,18 @@
           <button class="mini-btn side-logout" title="退出登录（会再确认一次）" @click="emit('logout')">
             <Icon name="logout" :size="12" /> 退出
           </button>
-        </template>
+        </div>
+      </template>
+      <div v-else-if="localNoAuth" class="rail-item rail-user rail-local" role="status"
+           title="本地模式：免登录，仅本机可访问">
+        <span class="local-signal local-signal--rail" aria-hidden="true"></span>
+        <span class="local-rail-label">本地</span>
       </div>
       <button v-else class="rail-item rail-user"
-              :title="localNoAuth
-                ? '本地模式（免登录，仅本机可访问）'
-                : `${authState.user?.username}（${isAdmin ? '管理员' : '用户'}）· 退出登录`"
-              @click="!localNoAuth && emit('logout')">
-        <!-- 折叠轨里同样不画头像/图标，用一个短标代替（64px 轨放得下） -->
-        <span v-if="localNoAuth" class="local-mark">本地</span>
-        <template v-else>
-          <span class="av">{{ initialOf(authState.user?.username || '?') }}</span>
-          <Icon name="logout" :size="14" class="rail-out" />
-        </template>
+              :title="`${authState.user?.username}（${isAdmin ? '管理员' : '用户'}）· 退出登录`"
+              @click="emit('logout')">
+        <span class="av">{{ initialOf(authState.user?.username || '?') }}</span>
+        <Icon name="logout" :size="14" class="rail-out" />
       </button>
 
       <template v-if="!collapsed">
@@ -130,11 +135,19 @@
           <Icon :name="e.icon" :size="14" />
           {{ e.label }}
         </button>
-        <!-- 主题切换：浅色（哥特浅色）/ 暗色（哥特暗色） -->
-        <button class="foot-item theme-toggle" :title="themeTitle" @click="toggleTheme()">
-          <Icon :name="ui.theme === 'dark' ? 'moon' : 'sun'" :size="13" />
-          {{ ui.theme === 'dark' ? '暗色' : '浅色' }}
-          <span v-if="!ui.themeIsManual" class="muted small">跟随系统</span>
+        <!-- 外观切换：实色轨道 + 图标转场；点击坐标交给主题 store 做圆形揭示 -->
+        <button class="theme-switch" :class="{ 'is-dark': themeUi.theme === 'dark' }" :title="themeTitle"
+                :aria-label="themeTitle" :aria-pressed="themeUi.theme === 'dark'" @click="toggleTheme($event)">
+          <span class="theme-switch-ic" aria-hidden="true">
+            <Transition name="theme-ic" mode="out-in">
+              <Icon :key="themeUi.theme" :name="themeUi.theme === 'dark' ? 'moon' : 'sun'" :size="15" />
+            </Transition>
+          </span>
+          <span class="theme-switch-copy">
+            <b>{{ themeUi.theme === 'dark' ? '深色外观' : '浅色外观' }}</b>
+            <span>{{ themeUi.themeIsManual ? '点击切换' : '跟随系统' }}</span>
+          </span>
+          <span class="theme-switch-track" aria-hidden="true"><span class="theme-switch-knob"></span></span>
         </button>
       </template>
       <template v-else>
@@ -142,8 +155,11 @@
                 :title="e.label" @click="go(e.path)">
           <Icon :name="e.icon" :size="16" />
         </button>
-        <button class="rail-item" :title="themeTitle" @click="toggleTheme()">
-          <Icon :name="ui.theme === 'dark' ? 'moon' : 'sun'" :size="16" />
+        <button class="rail-item rail-theme" :class="{ 'is-dark': themeUi.theme === 'dark' }" :title="themeTitle"
+                :aria-label="themeTitle" :aria-pressed="themeUi.theme === 'dark'" @click="toggleTheme($event)">
+          <Transition name="theme-ic" mode="out-in">
+            <Icon :key="themeUi.theme" :name="themeUi.theme === 'dark' ? 'moon' : 'sun'" :size="16" />
+          </Transition>
         </button>
       </template>
     </div>
@@ -159,7 +175,7 @@ import Icon from '../Icon.vue'
 import { authState } from '../../stores/auth'
 import { useJobs } from '../../composables/useJobs'
 import { ui, toggleSide } from '../../stores/ui'
-import { toggleTheme } from '../../stores/theme'
+import { ui as themeUi, toggleTheme } from '../../stores/theme'
 import { STEPS, stageInfo, hashIndex } from '../../utils'
 import { filteredProjects, isExpanded, toggleExpand, wb } from '../../stores/workbench'
 
@@ -183,8 +199,8 @@ const collapsed = computed(() => ui.sideCollapsed && !props.mobileOpen)
 
 /** 主题切换按钮的提示：明说当前档位与"是否跟随系统" */
 const themeTitle = computed(() => {
-  const cur = ui.theme === 'dark' ? '暗色' : '浅色'
-  const tail = ui.themeIsManual ? '点这里切换' : '当前跟随系统，点这里固定'
+  const cur = themeUi.theme === 'dark' ? '暗色' : '浅色'
+  const tail = themeUi.themeIsManual ? '点这里切换' : '当前跟随系统，点这里固定'
   return `主题：${cur}（${tail}）`
 })
 
@@ -343,8 +359,11 @@ defineExpose({ openJobs: () => emit('open-jobs') })
 /* 折叠轨（样稿无此态，只写样稿里没有的东西）：宽度由 app.css 的 `.side.mini` 给 */
 .side-toggle { margin-left:auto; width:26px; height:26px; flex:none; border-radius:var(--r-full);
   border:1px solid var(--line); background:var(--card); color:var(--ink-dim);
-  display:flex; align-items:center; justify-content:center; }
+  display:flex; align-items:center; justify-content:center;
+  transition:background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .side-toggle:hover { border-color:var(--main); color:var(--pink-text); background:var(--main-soft); }
+.side-toggle:active { transform:scale(.94); }
 .side.mini .side-brand { flex-direction:column; gap:6px; padding:12px 0 6px; }
 .side.mini .side-toggle { margin-left:0; }
 /* 品牌按钮：原来是整块 div 可点，键盘 Tab 根本到不了。拆成「按钮 + 折叠开关」两个控件，
@@ -384,11 +403,21 @@ defineExpose({ openJobs: () => emit('open-jobs') })
 
 .rail-list { flex:1; min-height:0; overflow-y:auto; overflow-x:hidden;
   display:flex; flex-direction:column; align-items:center; gap:6px; padding:0 0 8px; }
+.rail-list > * { animation:rail-item-in var(--dur-base) var(--ease-out) backwards; }
+.rail-list > *:nth-child(2) { animation-delay:24ms; }
+.rail-list > *:nth-child(3) { animation-delay:48ms; }
+.rail-list > *:nth-child(4) { animation-delay:72ms; }
+.rail-list > *:nth-child(n+5) { animation-delay:96ms; }
+@keyframes rail-item-in { from { opacity:0; transform:translateX(-8px) scale(.9); } to { opacity:1; transform:none; } }
 .rail-proj { position:relative; width:40px; height:40px; flex:none; border-radius:var(--r-full);
   background:var(--bg-soft); color:var(--ink-dim); font-size:13px; font-weight:700;
-  display:flex; align-items:center; justify-content:center; transition:.15s; }
+  display:flex; align-items:center; justify-content:center;
+  transition:background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .rail-proj:hover { background:var(--main-soft); color:var(--pink-text); }
-.rail-proj.on { background:linear-gradient(135deg,var(--action-bg),var(--action-bg-deep)); color:var(--on-action); box-shadow:var(--shadow-pink); }
+.rail-proj.on { background:var(--action-bg); color:var(--on-action); }
+.rail-proj.on { animation:rail-pick var(--dur-base) var(--ease-spring); }
+@keyframes rail-pick { from { transform:scale(.86); } to { transform:none; } }
+.rail-proj:active { transform:scale(.97); }
 .rail-hint { padding:4px 0; }
 /* 空项目提示 = 去首页添加第一个项目的入口（不再是一句点不动的死文字） */
 /* 空态 = 一条**按钮**（虚线框 + 加号，整条可点、hover 变主色） */
@@ -407,9 +436,25 @@ defineExpose({ openJobs: () => emit('open-jobs') })
 .side-logout { margin-left:auto; flex:none; padding:3px 8px; font-size:11.5px; }
 /* 本地模式（免登录）：那块用户信息里**没有"某个人"也没有可退的会话** ——
    不画头像、不写用户名/角色，只留这句状态标（用户口径）。 */
-.local-mark { flex:1; font-size:12px; font-weight:600; color:var(--green-deep); }
-/* 折叠轨（64px）里的短标 */
-.rail-user .local-mark { flex:none; font-size:10px; line-height:1.1; }
+ .user-chip.local { position:relative; overflow:hidden; gap:9px; padding:9px 10px;
+   background:var(--local-bg); border-color:var(--local-line); }
+ .user-chip.local::before { content:''; position:absolute; left:0; top:9px; bottom:9px; width:3px;
+   border-radius:0 3px 3px 0; background:var(--local-dot); }
+ .local-signal { position:relative; width:26px; height:26px; flex:none; display:grid; place-items:center;
+   border-radius:8px; border:1px solid var(--local-line); background:var(--card); }
+ .local-signal::before { content:''; width:8px; height:8px; border-radius:50%; background:var(--local-dot); }
+ .local-signal::after { content:''; position:absolute; left:50%; top:50%; width:8px; height:8px;
+   margin:-4px 0 0 -4px; border-radius:50%; border:2px solid var(--local-dot); opacity:0;
+   animation:local-signal-ping 3.2s var(--ease-out) 1.4s infinite; pointer-events:none; }
+ @keyframes local-signal-ping {
+   0% { transform:scale(1); opacity:.55; }
+   62%, 100% { transform:scale(2.5); opacity:0; }
+ }
+ .local-copy { flex:1; min-width:0; display:flex; flex-direction:column; gap:0; line-height:1.35; }
+ .local-copy b { font-size:12.5px; font-weight:600; color:var(--green-deep); }
+ .local-copy small { font-size:10.5px; color:var(--ink-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+ .local-signal--rail { width:24px; height:24px; border-radius:7px; }
+ .local-rail-label { font-size:10px; font-weight:600; line-height:1.2; color:var(--green-deep); }
 /* 折叠轨的用户块：头像 + 退出图标上下两行（原来只有头像）。
    选择器必须比 `.rail-item`（同为 scoped (0,2,0) 且写在后面）更特指，否则 height:34px 会赢 */
 .side-foot .rail-user { flex-direction:column; height:auto; padding:4px 0; gap:2px; }
@@ -417,13 +462,47 @@ defineExpose({ openJobs: () => emit('open-jobs') })
 .rail-user:hover .rail-out { color:var(--red-deep); }
 .rail-item { position:relative; width:40px; height:34px; flex:none; border-radius:var(--r-sm);
   display:flex; align-items:center; justify-content:center; color:var(--ink-dim); }
+.rail-item { transition:background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .rail-item:hover { background:var(--bg-soft); color:var(--ink); }
 .rail-item.on { background:var(--main-soft); color:var(--pink-text); }
+.rail-item:active { transform:scale(.96); }
 .rail-user .av { width:26px; height:26px; border-radius:50%; font-size:12px; color:var(--on-main);
-  background:linear-gradient(135deg,var(--main),var(--tan));
+   background:var(--main-soft); color:var(--pink-text);
   display:flex; align-items:center; justify-content:center; }
 .rdot { position:absolute; top:2px; right:2px; width:8px; height:8px; border-radius:50%;
   background:var(--red); border:1.5px solid var(--card); }
+
+ /* ── 外观切换：扁平实色轨道 + 图标转场 ── */
+ .theme-switch { display:flex; align-items:center; gap:9px; width:100%; margin-top:2px; padding:8px 9px;
+   border:1px solid var(--line); border-radius:var(--r-sm); background:var(--bg-soft); color:var(--ink-dim);
+   text-align:left; cursor:pointer;
+   transition:background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.theme-switch:hover { background:var(--card); border-color:var(--line-strong); color:var(--ink); }
+ .theme-switch:active { transform:scale(.99); }
+.theme-switch-ic { width:26px; height:26px; flex:none; display:grid; place-items:center; overflow:hidden;
+  border:1px solid var(--line); border-radius:7px; background:var(--card); color:var(--main-deep);
+   transition:background-color var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease),
+     color var(--dur-base) var(--ease), transform var(--dur-base) var(--ease-spring); }
+.theme-switch.is-dark .theme-switch-ic { background:var(--main-soft); border-color:var(--main-glow); color:var(--pink-text); }
+ .theme-switch:hover .theme-switch-ic { transform:rotate(-8deg); }
+ .theme-switch.is-dark:hover .theme-switch-ic { transform:rotate(8deg); }
+ .theme-switch-copy { flex:1; min-width:0; display:flex; flex-direction:column; line-height:1.35; }
+ .theme-switch-copy b { font-size:12px; font-weight:600; color:var(--ink); }
+ .theme-switch-copy span { font-size:10px; color:var(--ink-faint); }
+ .theme-switch-track { position:relative; width:38px; height:22px; flex:none; border-radius:var(--r-full);
+   background:var(--line); transition:background-color var(--dur-base) var(--ease); }
+ .theme-switch-knob { position:absolute; left:3px; top:3px; width:16px; height:16px; border-radius:50%;
+   background:var(--card); border:1px solid var(--line);
+   transition:transform var(--dur-base) var(--ease-spring), background-color var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease); }
+ .theme-switch.is-dark .theme-switch-track { background:var(--main); }
+.theme-switch.is-dark .theme-switch-knob { transform:translateX(16px); background:var(--card); border-color:transparent; }
+ .theme-switch:hover .theme-switch-knob { transform:scale(1.08); }
+ .theme-switch.is-dark:hover .theme-switch-knob { transform:translateX(16px) scale(1.08); }
+ .rail-theme.is-dark { background:var(--main-soft); color:var(--pink-text); }
+ .theme-ic-enter-active, .theme-ic-leave-active { transition:opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+ .theme-ic-enter-from { opacity:0; transform:rotate(-45deg) scale(.65); }
+ .theme-ic-leave-to { opacity:0; transform:rotate(45deg) scale(.65); }
+ .theme-switch:focus-visible, .rail-theme:focus-visible { outline-offset:2px; }
 
 /* ── 移动抽屉（≤760px）：抽屉本身就是展开态，折叠开关让位给「关闭」 ──
    抽屉的定位/宽度/位移在 app.css 的壳层规则里（`.side` 是全局壳类），这里只管内部控件。 */
@@ -436,4 +515,8 @@ defineExpose({ openJobs: () => emit('open-jobs') })
   /* 抽屉里项目名可以多显示一些（遮罩外没有内容要抢宽度） */
   .side-brand { padding-top:14px; }
 }
+ @media (prefers-reduced-motion: reduce) {
+   .local-signal::after { animation:none !important; opacity:0; }
+   .theme-ic-enter-active, .theme-ic-leave-active { transition:none; }
+ }
 </style>

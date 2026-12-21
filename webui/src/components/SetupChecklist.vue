@@ -8,10 +8,11 @@
       <span v-if="!loading && !allReady" class="chip a">{{ unknown ? '待检查' : missingCount + ' 项待处理' }}</span>
       <span class="flex-1"></span>
       <span v-if="!loading" class="muted small">{{ open ? '收起' : '展开' }}</span>
-      <Icon :name="open ? 'chevron-down' : 'chevron-right'" :size="13" />
+      <Icon name="chevron-right" :size="13" class="sc-chev" :class="{ open }" />
     </button>
 
-    <div v-show="open && !loading" class="sc-rows">
+    <Transition name="sc-collapse" v-bind="collapseTransition">
+      <div v-show="open && !loading" class="sc-rows">
       <!-- ① 运行环境：ffmpeg / ffprobe / 出片底座（原「运行状况」卡的实测 chips 并进这一行） -->
       <div class="sc-row" :class="{ ok: envReady }">
         <span class="sc-dot" :class="envReady ? 'g' : 'a'"></span>
@@ -98,7 +99,8 @@
         <button v-if="!hasProject" class="mini-btn" type="button" @click="emit('open-wizard')">添加录像</button>
         <span v-else class="chip g">已添加</span>
       </div>
-    </div>
+      </div>
+    </Transition>
   </div>
 </template>
 
@@ -114,6 +116,7 @@
 import { computed, ref, watch } from 'vue'
 import Icon from './Icon.vue'
 import ModelList from './ModelList.vue'
+import { useCollapseTransition } from '../composables/collapseTransition'
 
 const props = defineProps({
   health: { type: Object, default: null },
@@ -129,6 +132,7 @@ const props = defineProps({
 const emit = defineEmits(['open-wizard', 'go-llm', 'refresh'])
 
 const open = ref(false)
+const collapseTransition = useCollapseTransition()
 const toggle = () => { open.value = !open.value }
 
 const envMissing = computed(() => {
@@ -196,6 +200,10 @@ watch(
   background:none; border:none; text-align:left; cursor:pointer; color:inherit;
 }
 .sc-head:hover .sc-title { color:var(--main-deep); }
+.sc-head:active .sc-ic { transform:scale(.88); }
+.sc-ic { transition:transform var(--dur-fast) var(--ease-spring); }
+.sc-chev { flex:none; transition:transform var(--dur-base) var(--ease-out), color var(--dur-fast) var(--ease); }
+.sc-chev.open { transform:rotate(90deg); }
 .sc-ic { color:var(--main); flex:none; }
 .sc-title { font-size:13px; }
 .sc-rows { display:flex; flex-direction:column; gap:2px; margin-top:8px; }
@@ -203,8 +211,15 @@ watch(
 .sc-row {
   display:flex; align-items:center; gap:9px;
   padding:7px 8px; border-radius:7px; flex-wrap:wrap;
+  transition:background-color var(--dur-fast) var(--ease);
 }
 .sc-row + .sc-row { border-top:1px dashed var(--line-soft); }
+.sc-row:hover { background:var(--bg-soft); }
+.sc-rows .sc-row { animation:sc-row-in var(--dur-base) var(--ease-out) backwards; }
+.sc-rows .sc-row:nth-child(2) { animation-delay:36ms; }
+.sc-rows .sc-row:nth-child(3) { animation-delay:72ms; }
+.sc-rows .sc-row:nth-child(4) { animation-delay:108ms; }
+@keyframes sc-row-in { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
 .sc-row.ok .sc-name { color:var(--ink); }
 .sc-dot { width:7px; height:7px; border-radius:50%; flex:none; background:var(--ink-faint); }
 .sc-dot.g { background:var(--green); }
@@ -222,4 +237,10 @@ watch(
 .sc-chips { display:flex; flex-wrap:wrap; gap:6px; }
 /* 字幕模型行内嵌的模型清单（ModelList）：独占一整行 */
 .sc-ml { flex:1 1 100%; min-width:0; padding-top:2px; }
+/* 检查项展开/收起：保持 v-show 的内容可达性，过渡只负责高度与透明度 */
+ .sc-rows { overflow:hidden; }
+ .sc-collapse-enter-active, .sc-collapse-leave-active {
+   transition:height var(--dur-slow) var(--ease-out), opacity var(--dur-slow) var(--ease);
+   overflow:hidden;
+ }
 </style>

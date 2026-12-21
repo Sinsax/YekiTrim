@@ -156,12 +156,8 @@ async function submit() {
 /* ── v9 氛围：一团缓慢呼吸的橙瞳光晕垫在卡片后面（`.login` 自身不透明，盖掉了全站的背景光） ──
    `isolation:isolate` + `z-index:-1` = 光晕画在 `.login` 自己的底色之上、内容之下。 */
 .login { isolation:isolate; overflow:hidden; }
-.login::before { content:''; position:absolute; left:50%; top:46%; z-index:-1; pointer-events:none;
-  width:min(980px,130vw); height:min(980px,130vh); transform:translate(-50%,-50%); border-radius:50%;
-  background:
-    radial-gradient(circle at 42% 44%, var(--glow-a) 0%, transparent 60%),
-    radial-gradient(circle at 68% 62%, var(--glow-b) 0%, transparent 58%);
-  animation:login-aura 9s var(--ease-in-out) infinite alternate; }
+/* 扁平化：登录页也使用干净底色，只保留波形和播放头的产品动效。 */
+.login::before { content:none; display:none; }
 @keyframes login-aura {
   from { transform:translate(-50%,-50%) scale(.94); opacity:.75; }
   to   { transform:translate(-48%,-52%) scale(1.08); opacity:1; }
@@ -170,7 +166,7 @@ async function submit() {
 /* ── v9 装饰时间线：波形 + 播放头 + 被剪出的片段 ── */
 .login-tl { position:relative; width:100%; max-width:330px; margin-top:var(--s-5); padding:14px 16px;
   border:1px solid var(--line); border-radius:var(--r); background:var(--card); overflow:hidden;
-  box-shadow:var(--e-1), inset 0 1px 0 var(--sheen); }
+  box-shadow:none; }
 .login-tl-bars { display:flex; align-items:center; gap:3px; height:54px; }
 .login-tl-bars i { flex:1 1 0; min-width:2px; height:calc(var(--h) * 1%); border-radius:2px;
   background:var(--line-strong); transform-origin:center;
@@ -184,7 +180,7 @@ async function submit() {
 /* 播放头：一条竖线匀速扫过整条时间线（⚠️ 用 `left` 而不是 `translateX(100%)` ——
    百分比位移按**自己**的宽度算，2px 宽的线"位移 100%"只走 2px）。 */
 .login-tl::after { content:''; position:absolute; top:8px; bottom:8px; left:14px; width:2px; border-radius:2px;
-  background:var(--main); box-shadow:0 0 10px var(--main-glow);
+  background:var(--main);
   animation:tl-playhead 7s linear infinite; }
 @keyframes tl-playhead { from { left:14px; } to { left:calc(100% - 16px); } }
 /* 系统开着「减少动态效果」：波形与播放头都停（顶部的全局块只限次数/时长，这里直接关掉循环） */

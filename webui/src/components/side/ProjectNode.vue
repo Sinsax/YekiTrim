@@ -35,7 +35,8 @@
         >×</button>
       </div>
     </div>
-    <div v-show="expanded" :id="stepsId" class="proj-steps">
+    <Transition name="tree" v-bind="treeTransition">
+      <div v-show="expanded" :id="stepsId" class="proj-steps">
       <!-- 只标两件事：**当前位置**（选中的项目 + 该项目正在看的阶段）与**已完成阶段的打勾**。
            打勾**只有「预处理」**会拿到（见 nodeDone）：切片/精修是持续活动、没有终态。
            原来还有一档 `cur`（progress === i+1，走到的最远阶段）的粉底高亮，用户要求删掉 ——
@@ -52,14 +53,16 @@
         <span class="ic" aria-hidden="true">{{ nodeDone(s.key) ? '✓' : '' }}</span>{{ s.name }}
         <span v-if="runningPct(s.key) != null" class="pct">{{ runningPct(s.key) }}%</span>
       </button>
-      <div class="snode size-node"><span class="size-tag">占用 {{ humanBytes(p.bytes) }}</span></div>
-    </div>
+        <div class="snode size-node"><span class="size-tag">占用 {{ humanBytes(p.bytes) }}</span></div>
+      </div>
+    </Transition>
   </div>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
 import { STEPS, stageInfo } from '../../utils'
+import { useCollapseTransition } from '../../composables/collapseTransition'
 import { humanBytes, sourceBadge, sourceLabel } from '../../stores/project'
 import { cacheOf, polishedCountOf, uncutEventsOf } from '../../stores/workbench'
 
@@ -76,6 +79,7 @@ const props = defineProps({
   running: { type: Object, default: null }
 })
 const emit = defineEmits(['open', 'remove', 'toggle'])
+const treeTransition = useCollapseTransition()
 
 /** `aria-controls` 要指向真实的容器 id；一个侧栏里可能同时展开多个项目，必须带 pid 去重 */
 const stepsId = computed(() => `proj-steps-${props.p.id}`)
@@ -180,6 +184,8 @@ function toggle() {
    ⚠️ 键盘 focus 与触屏（没有 hover）也必须能看见它 —— 只写 `:hover` 时，
    键盘用户 Tab 到一颗完全透明的按钮上，属于"焦点不可见"。 */
 .proj-head .del { padding:1px 7px; flex:none; opacity:0; margin-left:auto; }
+.proj-head .del { transition:opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+  border-color var(--dur-fast) var(--ease); }
 .proj-head:hover .del,
 .proj-head:focus-within .del { opacity:1; }
 @media (hover:none) {
@@ -209,4 +215,16 @@ function toggle() {
 .snode.size-node { color:var(--ink-faint); font-size:11px; cursor:default; }
 /* 「占用」那行不是可点的：v9 的悬停轻推（app.css `.snode:hover`）也要在这里按掉 */
 .snode.size-node:hover { background:transparent; color:var(--ink-faint); transform:none; }
+/* 展开时各阶段依次滑入；display 切换会重新触发，不额外占用 DOM */
+.proj-steps > .snode { animation:snode-in var(--dur-base) var(--ease-out) backwards; }
+.proj-steps > .snode:nth-child(2) { animation-delay:28ms; }
+.proj-steps > .snode:nth-child(3) { animation-delay:56ms; }
+.proj-steps > .snode:nth-child(4) { animation-delay:84ms; }
+@keyframes snode-in { from { opacity:0; transform:translateX(-4px); } to { opacity:1; transform:none; } }
+/* 项目树展开/收起：同一块 DOM 做高度 + 淡入淡出，不改变 v-show 状态与 aria-controls */
+ .proj-steps { overflow:hidden; }
+ .tree-enter-active, .tree-leave-active {
+   transition:height var(--dur-slow) var(--ease-out), opacity var(--dur-slow) var(--ease);
+   overflow:hidden;
+ }
 </style>

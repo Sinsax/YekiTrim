@@ -478,7 +478,7 @@ iframe.preview { width:100%; height:75vh; border:0; border-radius:12px; backgrou
 .shell { display:flex; height:100vh; height:100dvh; }
 .side { flex:none; width:var(--side-w); background:var(--card); border-right:1px solid var(--line);
   display:flex; flex-direction:column; z-index:10; height:100vh; height:100dvh; position:sticky; top:0;
-  transition:width .18s ease; }
+  transition:width var(--dur-slow) var(--ease-out); }
 /* 折叠成图标轨（新态，样稿无对应：宽度 64px = 40px 图标 + 两侧 12px 内边距） */
 .side.mini { width:var(--side-w-mini); }
 .side-brand { display:flex; align-items:center; gap:10px; padding:14px 16px 8px; cursor:pointer; }
@@ -603,7 +603,7 @@ iframe.preview { width:100%; height:75vh; border:0; border-radius:12px; backgrou
   .side {
     position:fixed; top:0; left:0; bottom:0; height:100vh; height:100dvh;
     width:min(304px,86vw); z-index:40;
-    transform:translateX(-100%); transition:transform .22s ease;
+    transform:translateX(-100%); transition:transform var(--dur-slow) var(--ease-out);
     box-shadow:none; border-right:1px solid var(--line);
   }
   .side.mini { width:min(304px,86vw); }
@@ -818,4 +818,149 @@ input[type="range"]:active::-webkit-slider-thumb { transform:scale(1.25); box-sh
   .rdot, .red-dot { animation:none; }
   /* 循环涟漪只播 1 次后没有 fill-mode，会回落到基态 opacity:1 的永久实心环 —— 直接藏掉。 */
   .cc-icon::after, .stage-row.active .stage-dot::after { animation:none !important; opacity:0; }
+}
+
+/* ============================================================================
+   v11 扁平化层（2026-12-19）
+   ----------------------------------------------------------------------------
+   用户要求：扁平化设计感 + 更克制、更有反馈的动效。
+   规约：
+     · 静态表面 = 实色底 + 1px 描边；不靠径向光、纸纹、渐变和浮动投影；
+     · 所有颜色仍走 tokens（两套主题成对）；
+     · 保留有意义的反馈：按压、选中、页签生长、主题揭示、状态点；
+     · 去掉常驻装饰循环（光斑漂移、logo 呼吸、播放键涟漪）以降低噪声。
+   ============================================================================ */
+body { background:var(--bg); }
+body::before, body::after { content:none; display:none; }
+/* 装饰层统一熄火：对应的模板/JS 不再依赖这些伪元素提供功能 */
+.brand-logo::before { content:none; display:none; }
+
+/* ---------- 表面：直线、实色、轻描边 ---------- */
+.card, .pcard, .modal, .dialog-modal, .login-card { background-image:none; }
+.card, .pcard { border-color:var(--line); box-shadow:none; }
+.card { border-radius:var(--r-md); }
+.card.is-clickable { transition:transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease); }
+.card.is-clickable:hover { box-shadow:none; border-color:var(--line-strong); transform:translateY(-1px); background-color:var(--card); }
+.card.is-clickable:active { box-shadow:none; transform:translateY(0) scale(.995); }
+.pcard { border-radius:var(--r); }
+.pcard:hover { box-shadow:none; border-color:var(--main); transform:translateY(-1px); }
+.pcard:active { box-shadow:none; transform:translateY(0) scale(.995); }
+.pcard::before { content:none; display:none; }
+.pcard.active { border-color:var(--main); box-shadow:none; background:var(--main-soft); }
+.block-frame { border-radius:var(--r); background:var(--bg); }
+.sticker { box-shadow:none; border-radius:12px; }
+
+/* ---------- 按钮：统一小圆角与实色主行动 ---------- */
+.btn, .mini-btn { border-radius:var(--r-sm); }
+.btn { padding:8px 14px; }
+.btn:not(.btn-primary):not(:disabled):hover { box-shadow:none; transform:translateY(-1px); background:var(--bg-soft); }
+.btn-primary, .mini-btn.primary { background:var(--action-bg); border-color:transparent; box-shadow:none; }
+.btn-primary:hover, .mini-btn.primary:hover { background:var(--action-bg-deep); color:var(--on-action); filter:none; }
+.btn-primary::after, .mini-btn.primary::after { content:none; display:none; }
+.btn:not(:disabled):active { transform:scale(.98); }
+.mini-btn:not(:disabled):active { transform:scale(.97); }
+.mini-btn { background:var(--card); }
+.mini-btn:hover { background:var(--main-soft); }
+.mini-btn.primary:hover { background:var(--action-bg-deep); }
+button:disabled { opacity:.45; }
+.tab-btn.router-link-active, .tab-btn.active { background:var(--action-bg); }
+.login-card { border-radius:var(--r-lg); }
+
+/* ---------- 标签 / 输入：小方角比胶囊更利落 ---------- */
+.chip, .src-badge, .state-badge { border-radius:6px; }
+.chip { font-weight:var(--fw-medium); }
+.fld-input, .fld input, input, textarea, select { border-radius:var(--r-sm); }
+input:focus, textarea:focus, select:focus { box-shadow:0 0 0 2px var(--main-soft); }
+:where(input, select, textarea):focus-visible { box-shadow:0 0 0 2px var(--main-soft); }
+.switch::after { background:var(--card); box-shadow:none; }
+.switch { transition:background-color var(--dur-base) var(--ease); }
+.switch::after { transition:left var(--dur-base) var(--ease-spring), width var(--dur-fast) var(--ease), background-color var(--dur-base) var(--ease); }
+.seg, .useg { border-radius:var(--r-sm); }
+.seg > button, .seg > a, .useg-item { border-radius:6px; }
+.user-chip .av { background:var(--main-soft); color:var(--pink-text); }
+.meter > i, .meter.warn > i, .progress > i, .progress > div { background:var(--main); }
+.meter.warn > i { background:var(--amber); }
+
+/* ---------- 侧栏：去掉呼吸光环，保持整行选择的即时反馈 ---------- */
+.side { background:var(--card); border-right-color:var(--line); }
+.brand-logo { width:40px; height:40px; }
+.side-brand { padding:16px 16px 8px; }
+.side-filter input { background:var(--bg-soft); }
+.side-filter input:focus { background:var(--card); box-shadow:none; }
+.user-chip { background:var(--bg-soft); border:1px solid transparent; }
+.newproj { border:1px solid var(--main-glow); box-shadow:none; background:var(--card); }
+.newproj:hover { border-color:var(--main); box-shadow:none; transform:none; background:var(--main-soft); }
+.foot-item:hover { background:var(--bg-soft); transform:none; }
+.foot-item.on { background:var(--main-soft); color:var(--main-deep); }
+.foot-item { position:relative; }
+.foot-item.on::before { content:''; position:absolute; left:0; top:6px; bottom:6px; width:3px;
+  border-radius:0 var(--r-full) var(--r-full) 0; background:var(--main);
+  animation:accent-grow var(--dur-slow) var(--ease-out) backwards; }
+.mini-btn.selected { animation:pick-pop var(--dur-base) var(--ease-spring); }
+@keyframes pick-pop { from { transform:scale(.94); } to { transform:none; } }
+.snode:hover { background:var(--bg-soft); transform:none; }
+.proj-head:hover { background:var(--bg-soft); }
+
+/* ---------- 分段控件 / 页签：选中反馈保留，去掉频繁弹跳感 ---------- */
+ .seg > .on, .seg > .router-link-active { animation:none; }
+.seg > button:active, .seg > a:active { transform:scale(.98); }
+.tab.on::after, .tab.active::after { animation:tab-grow var(--dur-base) var(--ease-out); }
+
+/* ---------- 常驻装饰动画停止（保留状态反馈） ---------- */
+.rdot, .red-dot { animation:none; box-shadow:0 0 0 3px var(--red-soft); }
+.snode.done .ic { animation:none; }
+
+/* ---------- 统一进场节奏：短、轻、一次 ---------- */
+.stagger > * { animation-duration:var(--dur-lg); }
+.stagger > *:nth-child(1)  { animation-delay:0ms; }
+.stagger > *:nth-child(2)  { animation-delay:24ms; }
+.stagger > *:nth-child(3)  { animation-delay:48ms; }
+.stagger > *:nth-child(4)  { animation-delay:72ms; }
+.stagger > *:nth-child(5)  { animation-delay:96ms; }
+.stagger > *:nth-child(6)  { animation-delay:120ms; }
+.stagger > *:nth-child(7)  { animation-delay:144ms; }
+.stagger > *:nth-child(8)  { animation-delay:168ms; }
+.stagger > *:nth-child(9)  { animation-delay:192ms; }
+.stagger > *:nth-child(10) { animation-delay:216ms; }
+.stagger > *:nth-child(11) { animation-delay:240ms; }
+.stagger > *:nth-child(n+12) { animation-delay:264ms; }
+.rise, .stagger > * { animation-duration:var(--dur-lg); }
+
+/* ---------- 滚动条 / 选中文字 ---------- */
+::selection { background:var(--sel-bg); color:var(--ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  body::before, body::after, .brand-logo::before { display:none; }
+  .card.is-clickable:hover, .pcard:hover { transform:none; }
+}
+
+/* ============================================================================
+   v12 交互层（2026-12-20）
+   ----------------------------------------------------------------------------
+   扁平表面上补克制的反馈：按压缩放、悬停图标回应、展开过渡。
+   动效只描述状态变化，不做常驻装饰；全部受顶部 reduced-motion 规则压制。
+   ============================================================================ */
+/* 悬停图标给一点弹性回应；不改变图标尺寸与布局 */
+.btn > svg, .mini-btn > svg, .tab-btn > svg, .useg-item > svg, .add-nav-item > svg {
+  transition:transform var(--dur-base) var(--ease-spring);
+}
+.btn:hover > svg, .mini-btn:hover > svg, .tab-btn:hover > svg, .useg-item:hover > svg, .add-nav-item:hover > svg {
+  transform:scale(1.05);
+}
+.btn:active > svg, .mini-btn:active > svg { transform:scale(.92); }
+
+/* 可点分段与页签的按压反馈（原先只有颜色变化） */
+.useg-item { transition:background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.useg-item:not(:disabled):active { transform:scale(.98); }
+.tab-btn:active { transform:scale(.98); }
+.add-nav-item:active { transform:translateX(1px); }
+.btn:not(:disabled):active, .mini-btn:not(:disabled):active { transform:scale(.985); }
+
+/* 键盘焦点环用过渡生长，Tab 导航时更清楚地看见焦点落点 */
+:where(button, a[href], summary, [role="button"], [tabindex="0"]):focus-visible {
+  transition:outline-offset var(--dur-fast) var(--ease), outline-color var(--dur-fast) var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn:hover > svg, .mini-btn:hover > svg, .tab-btn:hover > svg, .useg-item:hover > svg { transform:none; }
 }

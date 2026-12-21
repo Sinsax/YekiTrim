@@ -1960,10 +1960,13 @@ onBeforeUnmount(() => {
   display:flex; flex-direction:column; gap:4px; padding:6px;
   border:1px solid var(--line); border-radius:8px; background:var(--card);
   cursor:pointer; text-align:left; overflow:hidden;
+  transition:border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
 }
 .ml-cell-wrap { position:relative; display:flex; }
 .ml-cell-wrap .ml-cell { flex:1 1 auto; min-width:0; }
 .ml-cell:hover { border-color:var(--main); }
+.ml-cell:hover { transform:translateY(-1px); }
+.ml-cell:active { transform:translateY(0) scale(.985); }
 /* 管理动作条：默认隐身、悬停/键盘聚焦才出来（常显会把 108px 的格子塞满）。 */
 .ml-acts { position:absolute; top:4px; right:4px; display:flex; gap:3px; opacity:0; transition:opacity .12s; }
 .ml-cell-wrap:hover .ml-acts,

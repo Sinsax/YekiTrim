@@ -1,62 +1,45 @@
 /* ============================================================
-   YekiTrim 色板 —— 哥特双主题
+   YekiTrim 色板 —— 哥特双主题 · 扁平化
    ============================================================
-   2026-10-03 第二次换肤：品牌粉 → 哥特橙瞳。
-   特征色全部逐像素取自角色立绘（反查距离 ≤ 3.2）：
-     #E86838 橙瞳    → 品牌主色（立绘虹膜）
-     #F0F0E0 裙暖白  → 暗色模式的文字色
-     #202020 裙黑    → 亮色模式的文字色 / 暗色模式的底色
-     #F86860 蝙蝠红  → 语义红（立绘肩上伴宠的瞳）
-     #D8C0A0 金发    → 辅助色
-
-   基调（用户口径）：**黑白为骨 + 橙瞳点睛**。
-   哥特感靠黑白高反差表达，颜色只做点缀，不把大面积 UI 染橙。
+   2026-10-03 哥特橙瞳色板：黑白为骨，橙瞳点睛。
+   2026-12-19 扁平化：保留原始配色值，只移除纸纹、光斑、
+   静态浮起阴影与大圆角。视觉层次靠实色表面、1px 描边和间距。
 
    ⚠️ 三条纪律：
-   1. 亮色是默认（`:root`），暗色在 `:root[data-theme="dark"]` 覆盖 —— 两套必须**成对补齐**，
-      漏一个变量会静默继承亮色值（暗底上的浅色字直接看不见）。
-   2. 组件里**不许再写颜色字面量**。骨架类（遮罩/吸顶底/投影）也走变量
-      （`--scrim` / `--sticky-bg` / `--shadow-*`），否则暗色模式下它们不跟着变。
-   3. 立绘/封面设计器那类**功能色**（色板、`#000` 视频底）**不随主题变**，别加进来。
+   1. 亮色是默认（:root），暗色在 :root[data-theme="dark"] 覆盖；
+      两套成对补齐，否则暗底会静默继承亮色的浅值。
+   2. 组件里不写颜色字面量；遮罩/吸顶底/投影等都走变量。
+   3. 封面色板、视频底板等功能色不随主题变，别加进来。
    ============================================================ */
 
 :root {
   /* ---------- 亮色 · 哥特浅色（方案 A）---------- */
-  /* 底色：裙暖白 #F0F0E0 往白混 */
   --bg: #F8F8F0;
   --bg-soft: #F4F4E8;
   --card: #FFFFFF;
-  /* 媒体/卡片上的浮层纱（进度、初始化中…）。⚠️ 别写死 rgba(255,255,255,…)：
-     暗色下那会变成一块发白的高亮底，压在上面的 --ink-dim 直接读不出来（实测对比度 1.2）。 */
   --veil: rgba(255,255,255,.72);
-  --line: #EFE5D7;        /* 金发色系描边 */
+  --line: #EFE5D7;
   --line-soft: #F4EEE6;
 
   /* 文字：裙黑作墨 */
-  --ink: #202020;         /* 裙黑，压 --bg 15.27 */
-  --ink-dim: #5C5C54;     /* 压 --bg 6.32，过 AA */
-  --ink-faint: #6F6F65;   /* ⚠️ 方案原值 #A7A79D 压 --bg 仅 2.27；先调到 #8C8C81(3.18) 仍不够。
-                             它有真实用途（日志时间戳 / 字段标签 / 设置页数值 / `.hint`），
-                             是 11–12px 正文而不是装饰，故按 AA 补到压 --bg **4.75**、
-                             压白卡 **5.07**。样式卡口径同 0.4.1（那条也修过同款问题）。 */
+  --ink: #202020;
+  --ink-dim: #5C5C54;
+  --ink-faint: #6F6F65;
 
   /* 品牌：橙瞳 */
-  --main: #E86838;        /* 白字压它 3.25（大字/图形达标） */
-  --main-deep: #904028;   /* **文字专用**，压 --bg 6.67 */
+  --main: #E86838;
+  --main-deep: #904028;
   --main-soft: #FCEDE7;
   --main-glow: #F9D5C7;
-  --pink-light: #F0A88E;  /* ⚠️ 名字保留（27 处引用），语义=橙瞳浅调 */
-  --pink-text: #904028;   /* ⚠️ 名字保留，语义=橙瞳文字 = --main-deep */
+  --pink-light: #F0A88E;
+  --pink-text: #904028;
 
   /* 辅助：金发 */
   --tan: #D8C0A0;
   --tan-soft: #F0E8DA;
   --tan-deep: #8C7455;
 
-  /* 语义色（亮色：soft 作底 / 本色作块 / deep 作文字）
-     ⚠️ 三个 `-deep` 是**给人读的小字**（chip 11px、错误条 13px），必须压自己的 soft 底过 AA：
-        原值 green #2FA07E 压 --green-soft 只有 **2.78**、blue #5E7FD8 **3.28**、red #B34B45 **4.40**，
-        全部是"看得出颜色、读不清字"。现值分别 4.51 / 4.54 / 5.00（同一色相，只压深一档）。 */
+  /* 语义色（-deep 是给人读的小字，仍须压在 soft 底上过 AA） */
   --blue: #7FA8F0;
   --blue-deep: #4668BE;
   --blue-soft: #E8EEFC;
@@ -68,74 +51,62 @@
   --green: #4FBF9C;
   --green-deep: #1B7A5E;
   --green-soft: #DEF2EA;
-  --red: #D8544C;         /* 蝙蝠红瞳调深到 AA */
-  --red-deep: #A8423C;    /* 压 --red-soft 5.00 */
+  --red: #D8544C;
+  --red-deep: #A8423C;
   --red-soft: #FBE7E4;
 
-  /* 骨架类（此前是散落的字面量，抽出来才能随主题变） */
-  --scrim: rgba(32,32,32,.32);          /* 模态/抽屉遮罩 */
-  --scrim-soft: rgba(32,32,32,.18);     /* 抽屉遮罩（浅一档） */
-  --sticky-bg: rgba(248,248,240,.85);   /* 吸顶面包屑底（跟随 --bg） */
-  --tex: rgba(32,32,32,.05);            /* 背景蛛网线（亮色：冷灰黑） */
+  /* 骨架类 */
+  --scrim: rgba(32,32,32,.32);
+  --scrim-soft: rgba(32,32,32,.18);
+  --sticky-bg: rgba(248,248,240,.85);
+  --tex: transparent;
 
-  /* v6 表面与层级：**静态卡片只到 e-1**，悬浮/弹层才升档（v5 是每张卡都有投影） */
+  /* 扁平层级：静态卡片无投影，仅浮层保留克制的环境阴影 */
   --surface-0: var(--bg);
   --surface-1: var(--card);
   --surface-2: var(--bg-soft);
-  --e-1: 0 1px 2px rgba(32,32,32,.05);
+  --e-1: none;
   --e-2: 0 6px 18px rgba(32,32,32,.08), 0 1px 3px rgba(32,32,32,.05);
   --e-3: 0 16px 40px rgba(32,32,32,.16), 0 2px 8px rgba(32,32,32,.08);
 
-  /* 主色渐变 + 其上的文字色。
-     ⚠️ 暗色模式下**整体反向**：渐变提亮、文字反成深色（见下方 dark 块）。
-        组件里凡是用主色渐变的地方，文字色必须写 var(--on-main)，不能写 #fff。 */
-  --grad-main: linear-gradient(135deg, var(--main), var(--main-deep));
-  --on-main: #FFFFFF;                   /* 白字压橙 3.25（大字/图形达标） */
-
-  /* 主行动按钮专用底：**不能用 `--grad-main`** —— 白字压最亮端 #E86838 只有 3.25，
-     而按钮文案是 13px 正文，AA 要 4.5。这里把渐变整体压深一档（最亮端 #B5522B 压白字 **4.99**），
-     色相仍是橙瞳，只是更沉稳。`--grad-main` 保留给**图形类**装饰（头像、进度条、折叠轨）。
-     ⚠️ 新增主按钮/页签一律用这一对，别再回到 `--grad-main` + `--on-main`。 */
+  /* 主色图形走实色；主行动仍使用原始压深橙，保证白字 AA */
+  --grad-main: var(--action-bg);
+  --on-main: #FFFFFF;
   --action-bg: #B5522B;
   --action-bg-deep: #8F3D1F;
   --on-action: #FFFFFF;
 
-  /* 圆角阶梯 */
-  --r-sm: 10px;
-  --r: 16px;
+  /* 圆角阶梯（扁平化：比旧版更克制） */
+  --r-sm: 8px;
+  --r: 12px;
   --r-full: 999px;
 
-  /* ============================================================
-     v9 质感层（2026-12）：光 / 表面 / 滚动条
-     ============================================================
-     ⚠️ 与暗色块**成对声明**（下面 dark 块有同名的一组）：漏一个 = 暗底静默继承亮色浅值。
-     ⚠️ 不新增色相 —— 全部从已有的橙瞳 / 金发 / 裙黑裙白派生，基调仍是「黑白为骨 + 橙瞳点睛」，
-        颜色只做**光**（氛围光斑、聚光、扫光），不做大面积底色。 */
-  --glow-a: rgba(232,104,56,.11);        /* 橙瞳主光斑（左上） */
-  --glow-b: rgba(216,192,160,.22);       /* 金发副光斑（右下） */
-  --spot: rgba(232,104,56,.075);         /* 卡片聚光（跟着指针走） */
-  --wash: rgba(244,244,232,.55);         /* 卡片顶部的暖白渐变（纸感） */
-  --sheen: rgba(255,255,255,.95);        /* 卡片顶边高光线（亮色下几乎看不见，是有意的） */
-  --shine: rgba(255,255,255,.30);        /* 主按钮扫光 */
-  --line-strong: #E4D6C3;                /* 控件 hover 描边（比 --line 深一档） */
-  --shadow-glow: 0 10px 30px rgba(232,104,56,.16), 0 2px 6px rgba(32,32,32,.06);
+  /* 去掉装饰光效，保留变量名避免牵动历史引用 */
+  --glow-a: transparent;
+  --glow-b: transparent;
+  --spot: transparent;
+  --wash: transparent;
+  --sheen: transparent;
+  --shine: transparent;
+  --line-strong: #E4D6C3;
+  --shadow-glow: none;
   --scroll-thumb: rgba(32,32,32,.16);
-  --scroll-thumb-hover: rgba(232,104,56,.55);
-  --sel-bg: var(--main-glow);            /* 选中文字底色 */
+  --scroll-thumb-hover: var(--main);
+  --sel-bg: var(--main-glow);
 
-  /* 阴影：中性层用**冷灰黑**（哥特要干净，不要黄） */
-  --shadow: 0 8px 26px rgba(32,32,32,.05), 0 2px 6px rgba(32,32,32,.04);
-  --shadow-hover: 0 12px 34px rgba(32,32,32,.09), 0 3px 8px rgba(32,32,32,.05);
-  --shadow-soft: 0 4px 10px rgba(32,32,32,.08);   /* 贴纸等小件 */
-  --shadow-main: 0 4px 14px rgba(232,104,56,.40); /* 主按钮投影 */
-  --shadow-pink: var(--shadow-main);              /* ⚠️ 名字保留，语义=主色投影 */
+  /* 本地模式状态块：中性底 + 绿色状态点，不额外染绿整张侧栏 */
+  --local-bg: var(--bg-soft);
+  --local-line: var(--line);
+  --local-dot: #1B7A5E;
 
-  /* ============================================================
-     v6 设计系统（2026-11）：尺度 / 层级 / 表面 / 动效
-     ============================================================
-     这些是**主题无关**的（与 --font/--mono/--r* 同一档），只声明一次。
-     ⚠️ 老变量（--r-sm/--r/--r-full/--shadow*）**不删不改名** —— 100+ 处引用，
-        新代码优先用 v6 这套，老代码逐步迁。 */
+  /* 阴影：静态一律无投影，旧变量留空以免散落引用回弹 */
+  --shadow: none;
+  --shadow-hover: none;
+  --shadow-soft: none;
+  --shadow-main: none;
+  --shadow-pink: none;
+
+  /* v6 设计系统：尺度 / 层级 / 表面 / 动效（主题无关） */
   --s-1:4px;  --s-2:8px;  --s-3:12px; --s-4:16px;
   --s-5:24px; --s-6:32px; --s-7:48px; --s-8:64px;
 
@@ -144,18 +115,15 @@
   --fw-normal:400; --fw-medium:550; --fw-semi:650; --fw-bold:700;
   --lh-tight:1.35; --lh-base:1.6;
 
-  --r-xs:6px; --r-md:14px; --r-lg:20px;
+  --r-xs:4px; --r-md:12px; --r-lg:16px;
 
-  --dur-fast:120ms; --dur-base:180ms; --dur-slow:260ms;
+  --dur-fast:130ms; --dur-base:200ms; --dur-slow:280ms;
   --ease:cubic-bezier(.2,.7,.3,1);
-
-  /* v9 动效编排：进场快出慢收（--ease-out）、按压回弹（--ease-spring）、往返（--ease-in-out） */
-  --dur-xs:90ms; --dur-lg:380ms; --dur-xl:560ms;
+  --dur-xs:80ms; --dur-lg:360ms; --dur-xl:520ms;
   --ease-out:cubic-bezier(.16,1,.3,1);
   --ease-in-out:cubic-bezier(.65,0,.35,1);
   --ease-spring:cubic-bezier(.34,1.56,.64,1);
 
-  /* 页头高度：吸顶栏与「回到顶部」都按它算偏移 */
   --header-h:58px;
   --side-w:268px;
   --side-w-mini:64px;
@@ -167,14 +135,10 @@
 /* ============================================================
    暗色 · 哥特暗色（方案 B）
    ============================================================
-   ⚠️ 与亮色的**结构性差异**（不是简单反色）：
-     ① 主按钮文字用**深色**（#202020 压橙 5.02），不是白字（白字只有 3.25）
-     ② `--main-deep` 是**提亮**档（#F5B89E），不是压深 —— 方向相反
-     ③ `--main-soft` 从实色改**透明叠加**，暗底上才自然
-     ④ 阴影以**描边 + 内发光**为主，投影只负责分层
+   黑白高反差，暗色主行动改为亮橙底 + 深字；仍是实色 + 描边，
+   不使用渐变或浮起阴影。
    ============================================================ */
 :root[data-theme="dark"] {
-  /* 底色：裙黑分层抬亮 */
   --bg: #202020;
   --bg-soft: #262626;
   --card: #2B2B2B;
@@ -182,92 +146,100 @@
   --line: #3A3A3A;
   --line-soft: #2E2E2E;
 
-  /* 文字：裙暖白 */
-  --ink: #F0F0E0;        /* 压 --bg 14.16 */
-  --ink-dim: #B0B0A6;    /* 压 --bg 7.45 */
-  --ink-faint: #98988D;  /* 压 --card(#2B2B2B) **4.87** / 压 --bg **5.60**。原值 #8A8A80 压卡片只有 4.06 ——
-                           暗色下 `.hint`、时间戳、占用量这些 11px 正文读不清（两套主题都得过 AA）。 */
+  --ink: #F0F0E0;
+  --ink-dim: #B0B0A6;
+  --ink-faint: #98988D;
 
-  /* 品牌：橙瞳（暗处发光） */
   --main: #E86838;
-  --main-deep: #F5B89E;  /* ⚠️ 提亮档，压 --bg 9.49 */
-  --main-soft: rgba(232,104,56,.16);   /* ⚠️ 透明叠加，非实色 */
+  --main-deep: #F5B89E;
+  --main-soft: rgba(232,104,56,.16);
   --main-glow: rgba(232,104,56,.30);
   --pink-light: #F5B89E;
-  --pink-text: #F5B89E;  /* = --main-deep */
+  --pink-text: #F5B89E;
 
-  /* 辅助：金发（暗底上提亮） */
   --tan: #D8C0A0;
   --tan-soft: rgba(216,192,160,.14);
   --tan-deep: #E0CBAE;
 
-  /* 语义色：**全部提亮**到暗底可读 */
+  /* 深色 --red/--amber 与样稿图例同源，check-color-parity 会逐值对拍 */
   --blue: #8FB4F5;
   --blue-deep: #AECBF9;
   --blue-soft: rgba(143,180,245,.16);
   --mint: #7AD9C0;
   --mint-soft: rgba(122,217,192,.16);
-  --amber: #D3B87A;   /* A 套柔和莫兰迪（旧 #F2C14E，ΔE 9.5，压 --bg 8.46） */
+  --amber: #D3B87A;
   --amber-deep: #E6D3A0;
   --amber-soft: rgba(211,184,122,.16);
   --green: #7AD9C0;
   --green-deep: #9CE8D4;
   --green-soft: rgba(122,217,192,.16);
-  --red: #D98A85;        /* A 套柔和莫兰迪（旧 #F86860「蝙蝠红瞳原值」，ΔE 10.1，压 --bg 6.15） */
+  --red: #D98A85;
   --red-deep: #E8A8A3;
   --red-soft: rgba(217,138,133,.16);
 
-  /* 骨架类 */
   --scrim: rgba(0,0,0,.55);
   --scrim-soft: rgba(0,0,0,.40);
   --sticky-bg: rgba(32,32,32,.85);
-  --tex: rgba(240,240,224,.06);         /* 暗底上必须提亮，否则线看不见 */
+  --tex: transparent;
 
-  /* v6 暗色层级：投影更深 + 依赖描边，**不要**把亮色的浅投影照搬过来 */
-  --e-1: 0 1px 2px rgba(0,0,0,.35);
+  --e-1: none;
   --e-2: 0 6px 18px rgba(0,0,0,.45), 0 1px 3px rgba(0,0,0,.3);
   --e-3: 0 16px 44px rgba(0,0,0,.60), 0 2px 10px rgba(0,0,0,.4);
 
-  /* ⚠️ 暗色下渐变提亮（亮端朝右上，像发光）、文字反成深色。
-     深字压橙 **5.02**，比白字的 3.25 更清楚 —— 这是 B 与 A 最大的结构性差异。 */
-  --grad-main: linear-gradient(135deg, var(--main), #F88858);
+  --grad-main: var(--action-bg);
   --on-main: #202020;
-
-  /* 暗色下主行动按钮**反向**：底色提亮、文字压深（#202020 压 #F88858 最亮端 **6.88**），
-     与亮色的"白字压深橙"是同一条思路的两套解，别把亮色那套照抄过来。 */
   --action-bg: #E86838;
   --action-bg-deep: #F88858;
   --on-action: #202020;
 
-  /* ── v9 质感层（与亮色成对）：暗底上光斑要**更亮**才看得见，表面高光反过来要**更弱** ── */
-  --glow-a: rgba(232,104,56,.17);
-  --glow-b: rgba(216,192,160,.08);
-  --spot: rgba(232,104,56,.11);
-  --wash: rgba(255,255,255,.035);
-  --sheen: rgba(255,255,255,.06);
-  --shine: rgba(255,255,255,.38);
+  --glow-a: transparent;
+  --glow-b: transparent;
+  --spot: transparent;
+  --wash: transparent;
+  --sheen: transparent;
+  --shine: transparent;
   --line-strong: #4C4C4C;
-  --shadow-glow: 0 10px 30px rgba(232,104,56,.22), 0 0 0 1px rgba(232,104,56,.25);
+  --shadow-glow: none;
   --scroll-thumb: rgba(240,240,224,.18);
-  --scroll-thumb-hover: rgba(232,104,56,.60);
+  --scroll-thumb-hover: var(--main);
   --sel-bg: rgba(232,104,56,.38);
 
-  /* 阴影：暗底靠描边内发光，投影只分层 */
-  --shadow: 0 8px 26px rgba(0,0,0,.35);
-  --shadow-hover: 0 12px 34px rgba(0,0,0,.45), 0 0 0 1px rgba(232,104,56,.35);
-  --shadow-soft: 0 4px 10px rgba(0,0,0,.30);
-  --shadow-main: 0 4px 14px rgba(232,104,56,.30);
-  --shadow-pink: var(--shadow-main);
+  --local-bg: var(--bg-soft);
+  --local-line: var(--line);
+  --local-dot: #7AD9C0;
+
+  --shadow: none;
+  --shadow-hover: none;
+  --shadow-soft: none;
+  --shadow-main: none;
+  --shadow-pink: none;
 }
 
 * { margin:0; padding:0; box-sizing:border-box; font-family:var(--font); }
 body { background:var(--bg); color:var(--ink); min-height:100vh; font-size:13px; line-height:1.6; }
 #app { min-height:100vh; }
 
-/* 主题切换时避免闪白：底色过渡。⚠️ 只过渡颜色，别过渡所有属性（会拖慢交互） */
-body, .card, .side, .btn, .chip, .modal, .drawer {
-  transition: background-color .18s ease, border-color .18s ease, color .18s ease;
+/* 无 View Transition 时的温和退路：只让根表面换色，不拖慢组件交互 */
+@media (prefers-reduced-motion: no-preference) {
+  body { transition: background-color .24s ease, color .24s ease; }
+}
+
+/* ── 主题切换：从指针位置扩散的圆形揭示（View Transition API） ──
+   stores/theme.js 会写 --theme-vt-x / --theme-vt-y / --theme-vt-r。
+   旧的 root 快照留在底层，新主题作为顶层圆形裁切展开；不支持的浏览器直接瞬时切换，
+   用户的颜色偏好不会受影响。 */
+::view-transition-old(root),
+::view-transition-new(root) { animation:none; mix-blend-mode:normal; }
+::view-transition-old(root) { z-index:1; }
+::view-transition-new(root) {
+  z-index:2;
+  animation:theme-reveal var(--dur-xl) var(--ease-out) both;
+}
+@keyframes theme-reveal {
+  from { clip-path: circle(0 at var(--theme-vt-x, 50%) var(--theme-vt-y, 50%)); }
+  to   { clip-path: circle(var(--theme-vt-r, 150vmax) at var(--theme-vt-x, 50%) var(--theme-vt-y, 50%)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  body, .card, .side, .btn, .chip, .modal, .drawer { transition:none; }
+  ::view-transition-old(root),
+  ::view-transition-new(root) { animation:none !important; }
 }

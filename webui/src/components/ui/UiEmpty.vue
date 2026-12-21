@@ -51,4 +51,8 @@ defineProps({
 .uempty-actions { display:flex; gap:var(--s-2); justify-content:center; flex-wrap:wrap; margin-top:var(--s-3); }
 @keyframes uempty-rise { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
 @keyframes uempty-halo-in { from { opacity:0; transform:scale(.72); } to { opacity:.75; transform:none; } }
+/* v11 扁平化：去掉 halo 与放大动作，保留一次入场反馈 */
+.uempty-ic { border-radius:12px; box-shadow:none; }
+.uempty-ic::before { content:none; display:none; }
+.uempty:hover .uempty-ic, .uempty:focus-within .uempty-ic { transform:translateY(-1px); }
 </style>

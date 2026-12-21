@@ -678,9 +678,15 @@ onUnmounted(() => {
   overflow:hidden; background:var(--card); padding:0; cursor:pointer; text-align:left;
   display:flex; flex-direction:column; flex:none;
 }
-.ov-card { transition:border-color .14s, box-shadow .14s, transform .14s; }
+ .ov-card { transition:border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .ov-card:hover { border-color:var(--main); box-shadow:var(--shadow-hover); transform:translateY(-1px); }
+.ov-card:active { transform:translateY(0) scale(.985); }
 .ov-card:focus-visible { outline:2px solid var(--main); outline-offset:2px; }
+/* 缩略图悬停轻推近，文字区保持不动；焦点态同样生效 */
+.ov-media img { transition:transform var(--dur-slow) var(--ease-out); }
+.ov-card:hover .ov-media img, .ov-card:focus-visible .ov-media img { transform:scale(1.045); }
+.ov-init { animation:ov-init-in var(--dur-base) var(--ease-out) backwards; }
+@keyframes ov-init-in { from { opacity:0; } to { opacity:1; } }
 /* 正在自动初始化的卡片：压暗 + 盖一层 spinner，重复点击被 openClip 里的 initing 门挡掉 */
 .ov-card.initing { opacity:.75; pointer-events:none; }
 .ov-init {

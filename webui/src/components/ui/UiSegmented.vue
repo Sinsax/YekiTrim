@@ -40,7 +40,7 @@ defineEmits(['update:modelValue'])
 .useg-item { display:inline-flex; align-items:center; gap:5px; padding:4px 12px;
   border:none; background:none; border-radius:var(--r-full); color:var(--ink-dim);
   font-size:var(--fs-sm); font-weight:var(--fw-medium); cursor:pointer; white-space:nowrap;
-  transition:background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+  transition:background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .useg-item:hover:not(:disabled) { color:var(--ink); }
 .useg-item.on { background:var(--card); color:var(--pink-text); font-weight:var(--fw-semi); box-shadow:var(--e-1); }
 .useg-item:disabled { opacity:.45; cursor:not-allowed; }

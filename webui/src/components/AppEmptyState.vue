@@ -107,4 +107,9 @@ defineEmits(['primary', 'secondary'])
 }
 @keyframes es-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes es-halo-in { from { opacity: 0; transform: scale(.72); } to { opacity: .7; transform: none; } }
+/* v11 扁平化：空态靠布局与图标块聚焦，不铺柔光、不拨动卡片 */
+.empty-state::before, .es-icon::before { content:none; display:none; }
+.empty-state:hover, .empty-state:focus-within { box-shadow:none; border-color:var(--line-strong); }
+.es-icon { border-radius:12px; box-shadow:none; }
+.empty-state:hover .es-icon, .empty-state:focus-within .es-icon { transform:translateY(-1px); box-shadow:none; }
 </style>

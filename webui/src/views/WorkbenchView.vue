@@ -1439,15 +1439,13 @@ watch(() => route.name, (to, from) => {
 .wb-root { display:flex; flex-direction:column; }
 /* 页头：引导语 + 右侧动作；标题已上移到吸顶栏 */
 .wb-head { align-items:center; margin-bottom:10px; }
-.wb-lead { margin:0; font-size:13px; color:var(--ink-dim); }
+ .wb-lead { margin:0; font-size:14px; font-weight:500; color:var(--ink-dim); letter-spacing:.005em; }
 /* 概览 + 继续上次：同一行（左动作 / 右读数 / 右端主按钮）。
    ⚠️ 别再拆回两张卡：用户口径"合并为同一行"（2026-11-13）。 */
 .wb-top { display:flex; align-items:center; gap:var(--s-5); flex-wrap:wrap;
-  position:relative; overflow:hidden; isolation:isolate; }
-/* v9：整页最该被点的那张卡 —— 左侧一团橙瞳柔光（装饰层，z-index:-1 压在卡面之上、内容之下） */
-.wb-top::after { content:''; position:absolute; left:-70px; top:-90px; width:280px; height:280px; z-index:-1;
-  border-radius:50%; pointer-events:none; opacity:.75;
-  background:radial-gradient(circle, var(--main-glow) 0%, transparent 66%); }
+  position:relative; border-left:3px solid var(--main); }
+ /* 扁平化：用一条清晰的主色边替代大面积光晕 */
+ .wb-top::after { content:none; display:none; }
 .wb-top-continue {
   display:flex; align-items:center; gap:12px; min-width:0; flex:1 1 300px;
   text-decoration:none; color:inherit; transition:transform .15s;
@@ -1465,9 +1463,9 @@ watch(() => route.name, (to, from) => {
   display:flex; align-items:center; justify-content:center;
   background:var(--main-soft); color:var(--pink-text);
 }
-/* v9：播放键外圈一圈向外扩散的涟漪 —— 不用动画也在，只是"这里可以继续"的呼吸提示 */
-.cc-icon::after { content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
-  border:1.5px solid var(--main); animation:ring-pulse 2.4s var(--ease-out) infinite; }
+ /* 扁平化：继续入口用实色块指路，不再保留常驻扩散涟漪 */
+ .cc-icon { border-radius:9px; }
+ .cc-icon::after { content:none; display:none; }
 @keyframes ring-pulse {
   0%   { transform:scale(1); opacity:.5; }
   70%, 100% { transform:scale(1.6); opacity:0; }
@@ -1508,11 +1506,14 @@ watch(() => route.name, (to, from) => {
 .file-card { display:flex; align-items:center; gap:7px; min-width:0; padding:7px 9px;
   border:1px solid var(--line); border-radius:var(--r-sm); background:var(--card);
   color:var(--ink); text-align:left; cursor:pointer;
-  transition:border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease); }
+  transition:border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease); }
 .file-card:hover { border-color:var(--main-glow); }
 .file-card.on { border-color:var(--main); background:var(--main-soft); }
 .file-card.on .file-card-name { color:var(--pink-text); font-weight:var(--fw-semi); }
 .file-card.dim { opacity:.55; cursor:not-allowed; }
+.file-card:not(.dim):hover { transform:translateY(-1px); }
+.file-card:not(.dim):active { transform:translateY(0) scale(.99); }
 .file-card-ic { flex:none; display:flex; color:var(--ink-faint); }
 .file-card.on .file-card-ic { color:var(--pink-text); }
 .file-card.project .file-card-ic { color:var(--green-deep); }
@@ -1573,9 +1574,12 @@ watch(() => route.name, (to, from) => {
   gap:var(--s-2); min-height:0; overflow-y:auto; flex:1 1 auto; align-content:start; }
 .rec-card { display:flex; flex-direction:column; gap:6px; min-width:0;
   padding:9px 10px; border:1px solid var(--line); border-radius:var(--r-sm);
-  background:var(--card); transition:border-color var(--dur-fast) var(--ease); }
+  background:var(--card); transition:border-color var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .rec-card:hover { border-color:var(--main-glow); }
 .rec-card.added { background:var(--surface-2); }
+.rec-card:not(.added):hover { transform:translateY(-1px); }
+.rec-card:not(.added):active { transform:translateY(0) scale(.99); }
 .rec-card-name { min-width:0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
   overflow:hidden; font-family:var(--mono); font-size:var(--fs-xs); line-height:1.5;
   color:var(--ink); word-break:break-all; }
@@ -1650,8 +1654,10 @@ watch(() => route.name, (to, from) => {
   gap:var(--s-2); min-height:0; overflow-y:auto; flex:1 1 auto; align-content:start; }
 .p-card { display:flex; flex-direction:column; gap:3px; min-width:0; padding:8px 10px;
   border:1px solid var(--line); border-radius:var(--r-sm); background:var(--card); cursor:pointer;
-  transition:border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease); }
-.p-card:hover { border-color:var(--main-glow); }
+  transition:border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease); }
+.p-card:hover { border-color:var(--main-glow); transform:translateY(-1px); }
+.p-card:active { transform:translateY(0) scale(.99); }
 .p-card.on { border-color:var(--main); background:var(--main-soft); }
 /* 勾选框放在标题行左侧，避免整卡一个 checkbox 把排版撑歪 */
 .p-card input[type="checkbox"] { position:absolute; opacity:0; pointer-events:none; }
@@ -1712,7 +1718,7 @@ watch(() => route.name, (to, from) => {
 .add-nav-item { position:relative; display:flex; align-items:flex-start; gap:9px; padding:8px 10px; text-align:left;
   border:1px solid transparent; border-radius:var(--r-sm); background:none; cursor:pointer;
   color:var(--ink-dim); transition:background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
-  border-color var(--dur-fast) var(--ease); }
+  border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .add-nav-item > svg { flex:none; margin-top:2px; }
 .add-nav-body { display:flex; flex-direction:column; gap:1px; min-width:0; }
 .add-nav-body b { font-size:var(--fs-base); font-weight:var(--fw-medium); }

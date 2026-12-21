@@ -1763,10 +1763,10 @@ onUnmounted(() => {
 .subfilters .sub-label { flex:none; font-size:11px; color:var(--ink-faint); padding:0 2px 0 6px; white-space:nowrap; }
 .subfilters .sub-btn { display:inline-flex; align-items:center; padding:3px 10px; font-size:11px; line-height:1.5;
   border:0; border-radius:var(--r-full); background:transparent; color:var(--ink-dim);
-  white-space:nowrap; cursor:pointer; transition:.15s; }
+  white-space:nowrap; cursor:pointer; transition:color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease); }
 .subfilters .sub-btn:hover { color:var(--pink-text); }
 .subfilters .sub-btn.selected { background:var(--card); color:var(--main-deep); font-weight:600;
-  box-shadow:0 1px 3px rgba(232,104,56,.18); }
+  box-shadow:none; }
 /* ---- 卡片固定分区：标题 / 媒体 / 标签 / 时间热度 / 摘要 / 工具栏 ----
    卡片撑满 grid 行高，工具栏用 margin-top:auto 钉底；各分区给固定高度，
    这样混排时「编辑 / 预览 / 剪切」与「编辑 / 精修 / 删除」始终落在同一条底线上。 */
@@ -1783,8 +1783,10 @@ onUnmounted(() => {
   border:1px solid var(--line); border-radius:var(--r-sm); overflow:hidden; background:var(--bg-soft); }
 .media-slot.media-empty { display:flex; flex-direction:column; align-items:center; justify-content:center;
   gap:6px; border-style:dashed; color:var(--ink-faint); font-size:11px; }
-.thumb { width:100%; height:100%; display:block; object-fit:cover; cursor:pointer; transition:filter .15s; }
+ .thumb { width:100%; height:100%; display:block; object-fit:cover; cursor:pointer;
+   transition:filter var(--dur-base) var(--ease), transform var(--dur-slow) var(--ease-out); }
 .thumb:hover { filter:brightness(1.06); }
+.thumb:hover { transform:scale(1.035); }
 /* tag 统一成紧凑文字行，不再用多个彩色药丸；状态只改文字色，不再各自占一块背景 */
 .tag-row { display:flex; flex-wrap:wrap; align-items:center; gap:3px 10px; min-height:22px; }
 .tag { font-size:11px; line-height:1.5; white-space:nowrap; color:var(--ink-dim); }

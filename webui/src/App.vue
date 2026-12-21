@@ -3,12 +3,14 @@
   <router-view v-if="isLogin" />
 
   <div v-else class="shell">
-    <button
-      v-if="mobileNavOpen"
-      class="nav-mask"
-      aria-label="关闭导航"
-      @click="closeMobileNav"
-    ></button>
+    <Transition name="nav-fade">
+      <button
+        v-if="mobileNavOpen"
+        class="nav-mask"
+        aria-label="关闭导航"
+        @click="closeMobileNav"
+      ></button>
+    </Transition>
     <SideNav
       ref="sideRef"
       class="side-nav"
@@ -91,9 +93,11 @@
       </main>
 
       <!-- 回到顶部：长页面（首页 / 切片墙）滚到一半时唯一省力的退路 -->
-      <button v-show="showTop" class="to-top" title="回到顶部" aria-label="回到顶部" @click="scrollTop">
-        <Icon name="arrow-up" :size="16" />
-      </button>
+      <Transition name="to-top">
+        <button v-show="showTop" class="to-top" title="回到顶部" aria-label="回到顶部" @click="scrollTop">
+          <Icon name="arrow-up" :size="16" />
+        </button>
+      </Transition>
     </div>
 
     <JobDrawer :show="ui.jobs" @close="closeJobs()" />
@@ -357,13 +361,13 @@ onUnmounted(() => {
 <style scoped>
 /* 壳：吸顶上下文栏只保留「我在哪」与「正在跑什么」。 */
 .crumbs { position:sticky; top:0; z-index:9; min-height:58px; padding:11px 24px; margin:0 0 10px;
-  background:var(--sticky-bg); backdrop-filter:blur(18px); border-bottom:1px solid var(--line-soft);
+  background:var(--bg); backdrop-filter:none; border-bottom:1px solid var(--line-soft);
   transition:box-shadow var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease); }
-/* 滚离页顶后吸顶栏才浮起来（静态时不带投影，页面顶部保持干净） */
-.crumbs.is-scrolled { border-bottom-color:var(--line); box-shadow:var(--e-1); }
+ /* 扁平化：滚离页顶只加深分隔线，不浮起投影 */
+ .crumbs.is-scrolled { border-bottom-color:var(--line); box-shadow:none; }
 /* 阅读进度线：贴在吸顶栏底边，2px、从左往右长 */
 .scroll-bar { position:absolute; left:0; right:0; bottom:-1px; height:2px; pointer-events:none;
-  background:linear-gradient(90deg, var(--main), var(--main-deep)); transform-origin:left center;
+  background:var(--main); transform-origin:left center;
   transform:scaleX(0); transition:transform 90ms linear; }
 .crumbs b { color:var(--ink); font-size:14px; font-weight:650; }
 .crumbs .crumb-title { margin:0; font-size:14px; font-weight:650; line-height:1.4; color:var(--ink); }
@@ -385,12 +389,18 @@ onUnmounted(() => {
 .to-top { position:fixed; right:22px; bottom:200px; z-index:8; width:36px; height:36px;
   display:flex; align-items:center; justify-content:center;
   border-radius:var(--r-full); border:1px solid var(--line); background:var(--card);
-  color:var(--ink-dim); box-shadow:var(--e-2); cursor:pointer;
-  transition:color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
-.to-top:hover { color:var(--pink-text); border-color:var(--main); }
+  color:var(--ink-dim); box-shadow:none; cursor:pointer;
+  transition:color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease); }
+.to-top:hover { color:var(--pink-text); border-color:var(--main); background:var(--main-soft); }
+/* 回到顶部：出现时从下方轻弹入，离开时缩回；v-show 与 Transition 配合不改变滚动逻辑 */
+.to-top-enter-active, .to-top-leave-active { transition:opacity var(--dur-base) var(--ease), transform var(--dur-base) var(--ease-spring); }
+ .to-top-enter-from, .to-top-leave-to { opacity:0; transform:translateY(10px) scale(.84); }
+/* 移动导航遮罩淡入淡出，与侧栏抽屉的位移同步 */
+.nav-fade-enter-active, .nav-fade-leave-active { transition:opacity var(--dur-base) var(--ease); }
+.nav-fade-enter-from, .nav-fade-leave-to { opacity:0; }
 .pwd-banner { display:flex; align-items:center; gap:8px; padding:8px 24px; background:var(--amber-soft);
   color:var(--amber-deep); font-size:12px; border-bottom:1px solid var(--line); }
-.content { width:100%; max-width:1640px; margin:0 auto; padding:16px 24px 64px; position:relative; z-index:1; }
+ .content { width:100%; max-width:1640px; margin:0 auto; padding:20px 28px 64px; position:relative; z-index:1; }
 .page-in-a { animation:page-in-a var(--dur-base) var(--ease); }
 .page-in-b { animation:page-in-b var(--dur-base) var(--ease); }
 @keyframes page-in-a { from { opacity:0; } to { opacity:1; } }

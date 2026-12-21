@@ -50,9 +50,10 @@ const emit = defineEmits(['goto', 'init'])
      只有两张卡时它们会被推到两端，看着"隔了老远"。夹到左端、列宽取内容宽。 */
   justify-content:start; grid-auto-columns:max-content; }
 .frag-card { position:relative; width:108px; border:1.5px solid var(--line); border-radius:10px;
-  padding:5px; background:var(--card); cursor:pointer; transition:.15s; }
+  padding:5px; background:var(--card); cursor:pointer;
+  transition:border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .frag-card:hover { border-color:var(--main); transform:translateY(-1px); }
-.frag-card.on { border-color:var(--main); background:var(--main-soft); box-shadow:0 4px 14px rgba(232,104,56,.25); }
+.frag-card.on { border-color:var(--main); background:var(--main-soft); box-shadow:none; }
 .frag-thumb { width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:6px;
   background:var(--bg-soft); display:block; }
 .frag-thumb-empty { display:flex; align-items:center; justify-content:center;

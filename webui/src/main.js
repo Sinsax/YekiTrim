@@ -3,7 +3,6 @@ import App from './App.vue'
 import router from './router'
 import { setUnauthorizedHandler, redirectToLogin } from './api/client'
 import { clearAuth } from './stores/auth'
-import { installSpotlight } from './composables/spotlight'
 import './stores/theme'   // ⚠️ 必须在挂载前 import：它在模块初始化时同步写 <html data-theme>
 import './styles/tokens.css'
 import './styles/app.css'
@@ -15,8 +14,6 @@ setUnauthorizedHandler(() => {
   redirectToLogin()
 })
 
-// 卡片聚光（v9 质感层）：一个全局指针监听，把坐标写进被扫到那张卡的 `--mx/--my`。
-// 只在浏览器里装（系统开着「减少动态效果」时它自己会退化成空函数）。
-installSpotlight()
-
+// v11 扁平化：卡片不再加载指针聚光监听，指针事件只留给真实交互。
+// v13：移除全局按压涟漪与监听，交互动效只保留有明确状态含义的反馈。
 createApp(App).use(router).mount('#app')

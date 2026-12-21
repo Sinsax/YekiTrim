@@ -219,7 +219,7 @@ button:disabled { opacity:.45; cursor:not-allowed; }
   position:absolute; right:0; top:calc(100% + 6px); z-index:20;
   display:flex; flex-direction:column; gap:6px; min-width:104px; padding:8px;
   background:var(--card); border:1px solid var(--line); border-radius:var(--r-sm);
-  box-shadow:0 8px 22px rgba(0,0,0,.14);
+  box-shadow:var(--e-2);
   /* v9：弹层展开时从按钮下沿长出来（`<details>` 打开 = 内容新挂载，动画只在展开时播） */
   transform-origin:top right; animation:pop-in var(--dur-fast) var(--ease-spring) backwards;
 }
