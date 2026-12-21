@@ -37,13 +37,13 @@
   |---|---|---|
   | 归档 | `yekitrim-v<V>-win-x64.zip` | `yekitrim-v<V>-linux-x64.tar.gz` |
   | 主程序 | `yekitrim.exe` | `yekitrim`（ELF，0755） |
-  | 托盘 / `.ico` | 有 | **无**（Windows 专属概念） |
+  | 托盘 | `yekitrim-tray.exe` + `yekitrim.ico` | `yekitrim-tray`（StatusNotifierItem）+ `yekitrim.desktop` + `yekitrim.png` |
   | 底座 | `dhampir/bin/dhampir.exe` | `dhampir/bin/dhampir` |
   | 额外门禁 | —— | **glibc 上限检查**（见下） |
   用 tar.gz 而非 zip 的理由：**zip 会丢 Unix 权限位**，解出来不可执行，用户得自己 `chmod +x`。
   ⚠️ `tar_gz_dir` 必须固定 `--sort=name --mtime --owner/--group/--numeric-owner`，
   否则同一份内容每次打包 sha256 都变、`checksums` 永远校验不上。
-- ⚠️ **Linux 通道会拒绝 glibc 超标的产物**（`MAX_GLIBC = (2, 39)`）：
+- ⚠️ **Linux 通道会拒绝 glibc 超标的产物**（`MAX_GLIBC = (2, 39)`；主程序与 `yekitrim-tray` 各查一次）：
   Linux 二进制写死它需要的最高 `GLIBC_x.y`，宿主低于它就**直接起不来**
   （`version 'GLIBC_2.43' not found`）。实测在本机 Arch（glibc 2.44）直编出来的要求
   **GLIBC_2.43**，在**所有目标发行版上都跑不了** —— 而构建期完全看不出来。
@@ -53,6 +53,7 @@
 - 打包内容（⚠️ **2026-10-05 订正**：下面这条以前写"`webui/dist/`（整个）"，
   但那次改动之后 dist 已经**编在 exe 里**、包里不再带它 —— 卡片当时没跟着改）：
   `yekitrim[.exe]`、`LICENSE`、`THIRD-PARTY-NOTICES.md`，以及 `docs/releases/v<版本>.md`（存在才拷，包内名 `RELEASE-NOTES.md`）；
+  **Linux 包**另带 `yekitrim-tray`、`yekitrim.desktop`、`yekitrim.png`（Windows 包另带 `yekitrim-tray.exe`、`yekitrim.ico`）；
   **外加只读程序件目录 `app/`**：转译器 `app/runtime/polish-to-dhampir.mjs` 与效果词汇表
   `app/runtime/effects.json`；底座三样 `app/dhampir/bin/<exe>` +
   `app/dhampir/preview/{engine.js,pkg/*}` + `app/dhampir/VERSION`。**没有 `resources/`，也没有 `data/`**。

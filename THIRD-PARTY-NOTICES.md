@@ -25,6 +25,22 @@
 本项目已把本文档与 `LICENSE` 列为 `cargo xtask package` 的**强制**产物（缺任一个直接报错），
 随包分发即完成署名。
 
+### Linux 托盘 `yekitrim-tray`（2026-12-21 起，仅 Linux 发行包）
+
+Linux 发行包里的 `yekitrim-tray` 是独立二进制，**不链接** `yekitrim-core` / ASR / WebUI；
+它新增的依赖来自纯 Rust 的 StatusNotifierItem 实现（`Cargo.lock` 新增 31 个包）：
+
+| 组件 | 版本 | 授权 | 说明 |
+|---|---|---|---|
+| ksni | 0.3.9 | **Unlicense**（公有领域） | StatusNotifierItem 托盘实现。 |
+| zbus / zbus_macros / zbus_names / zvariant / zvariant_derive / zvariant_utils / zcheapstr / endi / ordered-stream / hex / event-listener / event-listener-strategy / async-broadcast / async-recursion / crossbeam-queue / futures-io / futures-lite / arc-swap / enumflags2 / enumflags2_derive / parking / serde_repr / uuid | 随 ksni 0.3.9 | **MIT** 或 **MIT OR Apache-2.0**（逐包字段见 `Cargo.lock`） | ksni 的 D-Bus / 异步运行时传递依赖，链接进 Linux 托盘二进制。 |
+| proc-macro-crate / toml_datetime 1.x / toml_edit 0.25 / toml_parser / winnow 1.0 | 随 zbus_macros | MIT 或 MIT OR Apache-2.0 | 宏生成期依赖（构建期使用，不算进运行时闭包）。 |
+
+⚠️ `uds_windows`（MIT）与 `memoffset`（MIT）随 `Cargo.lock` 进锁，但**不在 Linux 依赖图里**（其它平台分支）。
+`libc` / `png` 是原树已有依赖（见既有审计），不是本次新增。
+2026-12-21 复核：Linux 宿主上 `cargo tree -p yekitrim-cli --prefix none` 去重 **352 个包**、
+全工作区 `cargo metadata` **412 个包**；逐包看 `license` 与 `license-file`，新增依赖**没有 GPL / LGPL / AGPL**。
+
 ### 可选 feature `cover-takumi`（静态封面渲染，**yekitrim-polish 默认关 / yekitrim-cli 默认开**）
 
 该 feature **默认不编**，所以**不在默认发行产物里**（`cargo xtask scan` 扫的就是默认产物，因此看不到这一路）。

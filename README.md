@@ -221,6 +221,9 @@ yekitrim server --host 0.0.0.0 --allow-remote   # 对外监听（先改初始密
   首次启动打印一次 admin 初始密码，并存到 `<data_dir>/initial-admin-password.txt`（首次登录后删除）。
 - **Windows 双击形态**：发行包里的 `yekitrim-tray.exe` 等价 `server --local-no-auth --open`
   （仅 loopback、本机免登录，带 `Host` 与同源两道闸）。这是**唯一**免登录路径，别拿它对外。
+- **Linux 托盘**：发行包里的 `yekitrim-tray` 是同样的薄启动器（StatusNotifierItem；GNOME 需
+  AppIndicator 扩展），包内附 `yekitrim.desktop` 与 `yekitrim.png`；安装与限制见
+  [docs/linux.md](docs/linux.md) §3.1。
 - 项目：管理员可在首页「新增项目 → 服务器文件」填**任意绝对路径**；普通用户只能用自己的
   `<projects_root>/users/<uid>`；**服务不接受上传**。B站下载 / 录播姬入库 / 本机导入落同一个根。
 - `--data-dir` 默认 `<exe>/data`（数据根，账本在 `<data>/ledger/`）；反代 / HTTPS / 上线清单见 [docs/deploy.md](docs/deploy.md)。
@@ -280,7 +283,8 @@ cargo xtask package --target linux --smoke-test     # Linux x64（构建基线�
 **Apache-2.0**（[LICENSE](LICENSE)）：允许商用、修改、**闭源再分发**，义务只有保留声明这一类。
 
 - 二进制里**不再有 GPL 组件**：本项目只做 ASR，`espeak-ng` 已换成 896 字节零符号占位库；
-  随二进制分发的 312 个包审计后无 GPL / LGPL / AGPL，逐条见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+  随二进制分发的依赖（含 Linux 托盘的 ksni/zbus 栈）审计后无 GPL / LGPL / AGPL，逐条见
+  [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 - 分发发行包时附上 `LICENSE` 与 `THIRD-PARTY-NOTICES.md`（`cargo xtask package` 已强制打入）。
 - 为什么从 GPL-3.0-or-later 切换、为什么选 Apache-2.0 而非 MIT、各种分发场景要做什么：
   [docs/licensing.md](docs/licensing.md)。`ffmpeg` / `ffprobe` 以外部命令调用，不随包分发也不链接。
@@ -313,7 +317,7 @@ yekitrim fonts install --id NotoColorEmoji   # 只装某一支
 |---|---|
 | [docs/cli-reference.md](docs/cli-reference.md) | 每条命令的参数 / 默认值 / 注意点 |
 | [docs/deploy.md](docs/deploy.md) | 三种部署形态、反代 + HTTPS、上线检查清单 |
-| [docs/linux.md](docs/linux.md) | Linux 构建基线 / 运行 / systemd / 验证 |
+| [docs/linux.md](docs/linux.md) | Linux 构建基线 / 运行 / 托盘 / systemd / 验证 |
 | [docs/file-layout.md](docs/file-layout.md) | 程序资产与配置落在哪（只有一个根） |
 | [docs/job-queue.md](docs/job-queue.md) | 任务队列、取消与 SSE |
 | [docs/licensing.md](docs/licensing.md) / [docs/fonts.md](docs/fonts.md) | 许可取舍 / 字体细节 |

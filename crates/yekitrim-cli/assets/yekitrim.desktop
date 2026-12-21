@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=YekiTrim
+Comment=直播录像自动切片工作台
+Exec=yekitrim-tray
+Icon=yekitrim
+Terminal=false
+Categories=AudioVideo;Video;
+StartupNotify=false

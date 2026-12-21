@@ -14,7 +14,7 @@
 - **二进制**：`[[bin]] name = "yekitrim"`，`src/main.rs`（`src/cli.rs` = clap 定义，`src/progress.rs` = 进度条）。
 - **两个 bin，同一个 crate**：
   · `yekitrim`（`src/main.rs`）= 控制台 CLI（**唯一**用 `tracing_setup::setup(true)` 的地方）；
-  · **`yekitrim-tray`（`src/tray.rs`）= Windows 托盘「薄启动器」**（2026-10 改版）：
+  · **`yekitrim-tray`（`src/tray.rs`）= Windows / Linux 托盘「薄启动器」**：
     双击即后台起 `yekitrim.exe server --local-no-auth --open`，托盘左键开网页、右键「实际地址（灰显）/ 打开网页 / 退出」。
     ⚠️ **它刻意不 `use` 任何 `yekitrim-*` crate**（连 `yekitrim-core::path` 都不碰）。这不是洁癖：
     `yekitrim-core` → `sherpa-onnx`（静态链接的 C++ ASR）是整条依赖图的根，引用 core 的**任何一个符号**
@@ -46,6 +46,19 @@
       `yekitrim.exe` 那个控制台程序才没被一起变成无控制台。
     ⚠️ `yekitrim server` 与 `polish preview` **仍然要登录** —— 免登录只是托盘那条路。
     ⚠️ windows-sys **钉 0.52**（那个版本句柄是 `isize`；0.59+ 改指针包装，代码对不上）。
+    ⚠️ **Linux 侧（2026-12-21）**：`tray.rs` 的 `mod linux` 用 **ksni 0.3.9**（StatusNotifierItem，
+    纯 Rust D-Bus，Unlicense）+ `png`（解内嵌 `assets/yekitrim-64.png` → ARGB32）+ `libc`
+    （`pre_exec` 里 `PR_SET_PDEATHSIG=SIGTERM` + `setpgid(0,0)`），行为对齐 Windows，
+    且同样**不 `use` 任何 `yekitrim-*` crate**（依赖声明在 `Cargo.toml` 的 Linux target 段）。
+    · 菜单：实际地址（灰显）/ 打开网页 / 退出；左键 `activate` 打开网页；覆盖 `menu_about_to_show`
+      让地址就绪后菜单刷新（默认实现只设标记、不刷新，菜单会一直停在“启动中…”）。
+    · 托盘被强杀 ⇒ server 收到 SIGTERM；正常退出超时 ⇒ `kill(-pgid, SIGKILL)` 收掉 server 及同组
+      子进程（Linux 没有 Job Object；server 的 render_proc 子进程自成组，不在此列，靠 server 自己清理）。
+    · 桌面资源：`assets/yekitrim.desktop` + `assets/yekitrim.png`（从 `yekitrim.ico` 的 256 帧导出）；
+      xtask Linux 打包放进包根。`.desktop` 的 `Exec=yekitrim-tray` 默认按 PATH 找，安装步骤在
+      `docs/linux.md` §3.1。
+    · GNOME 默认没有 StatusNotifierWatcher（需 AppIndicator 扩展）：用
+      `assume_sni_available(true)` 等待 watcher 恢复，`watcher_offline` 只记日志；别改成启动失败直接退出。
 - **`src/tracing_setup.rs` 只给 `yekitrim` 这个 bin 用**（`setup(true)` = 终端 + 日志总线）。
   ⚠️ **托盘不再用它**：薄启动器不能链接 `yekitrim-service`（`LogBusLayer` 在那儿），
   否则 ASR 被一起拉回来。它自己往 `<data>/logs/tray.log` 追加几行（`tray.rs::log`）。

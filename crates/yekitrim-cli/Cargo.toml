@@ -55,6 +55,17 @@ windows-sys = { version = "0.52", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+# Linux 托盘（StatusNotifierItem）用的纯 Rust D-Bus 实现 + 图标解码 + 进程控制。
+# ⚠️ 托盘仍然**不链接任何 yekitrim-* crate**（见 src/tray.rs 文件头）：这几个是普通第三方包，
+# 不经过 yekitrim-core，所以不会把 sherpa-onnx/ASR 拉进托盘二进制。
+[target.'cfg(target_os = "linux")'.dependencies]
+# StatusNotifierItem 托盘；默认 feature = tokio（本 crate 本来就有 tokio），blocking 给阻塞 Handle。
+ksni = { version = "0.3.9", features = ["blocking"] }
+# 解码内嵌 PNG 图标（assets/yekitrim-64.png）成 SNI 需要的 ARGB32。
+png = "0.18"
+# PR_SET_PDEATHSIG / setpgid / kill(-pgid) —— 托盘死时别把 server 留成孤儿。
+libc = "0.2"
+
 [features]
 # ⚠️ 这里曾经是 `wgpu-render = ["yekitrim-server/wgpu-render"]` 的**转发**（feature 随 crate 走）。
 # 那条 GPU 链路已删除（GPU 出片交给独立的 Dhampir 底座）。**别为了"留个口子"把它加回来** ——

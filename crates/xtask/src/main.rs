@@ -826,7 +826,8 @@ fn dhampir_version_key(dir_name: &str) -> Vec<u64> {
 //   · **归档用 tar.gz，不是 zip**。Linux 用户一律 `tar xzf`；zip 在这边不通用，
 //     且 zip 会丢掉 Unix 权限位 —— 那样解出来的 `yekitrim` **不是可执行文件**，
 //     用户得自己 `chmod +x`。tar 保留 0755。
-//   · **没有托盘外壳**（`yekitrim-tray` 是 Windows 专属概念，没有桌面常驻进程这回事）。
+//   · **有托盘外壳**（2026-12-21 起）：`yekitrim-tray` 是 StatusNotifierItem 薄启动器，
+//     随包附带 `yekitrim.desktop` 与 `yekitrim.png`（GNOME 需 AppIndicator 扩展）。
 //   · **没有 `.ico`**（图标归桌面环境的 .desktop 文件，不归二进制）。
 //   · **必须查 glibc 上限**：Linux 二进制会写死它需要的最高 `GLIBC_x.y` 符号版本，
 //     宿主低于它就**直接起不来**（`version 'GLIBC_2.39' not found`）。这不是能靠文档
@@ -913,6 +914,15 @@ fn run_package_linux(
         )
         .into());
     }
+    // Linux 托盘（StatusNotifierItem 薄启动器）是同一个 crate 的另一个 bin。
+    let tray_exe = root.join("target").join("release").join("yekitrim-tray");
+    if !tray_exe.is_file() {
+        return Err(format!(
+            "missing {} -- run `cargo build --release -p yekitrim-cli` first (builds all bins)",
+            tray_exe.display()
+        )
+        .into());
+    }
 
     // ---------------------------------------------------------------- GPL 门禁
     // 与 Windows 同一条，不可跳过。对 ELF 一样有效（`scan` 已改成按内容认文件）。
@@ -925,31 +935,21 @@ fn run_package_linux(
                     binary that links espeak-ng."
             .into());
     }
+    // 托盘是另一个 bin，同样必须过 GPL 门禁。
+    println!("==> asserting yekitrim-tray carries no espeak-ng");
+    let scan = Command::new(env::current_exe()?)
+        .args(["scan", tray_exe.to_string_lossy().as_ref()])
+        .status()?;
+    if !scan.success() {
+        return Err("the product gate rejected target/release/yekitrim-tray. Refusing to package a \
+                    binary that links espeak-ng."
+            .into());
+    }
 
     // ---------------------------------------------------------------- glibc 上限
     println!("==> checking the glibc baseline");
-    let glibc_max = max_glibc_symbol(&exe)?;
-    match glibc_max {
-        Some((major, minor)) => {
-            println!("    requires glibc <= {major}.{minor}");
-            if (major, minor) > MAX_GLIBC {
-                return Err(format!(
-                    "this binary needs GLIBC_{major}.{minor}, above the {}.{} baseline.\n\
-                     It was almost certainly built on a rolling-release host instead of the \
-                     pinned container.\n\
-                     Rebuild with:  docker/Dockerfile.linux-x64 (see README).\n\
-                     Shipping it would give users \"version `GLIBC_{major}.{minor}' not found\" \
-                     on every distro we target.",
-                    MAX_GLIBC.0, MAX_GLIBC.1
-                )
-                .into());
-            }
-        }
-        None => {
-            // 一个 GLIBC_x.y 都没有很奇怪（静态链接？）—— 不当失败，但要说出来。
-            println!("    WARNING: no GLIBC_* symbol versions found; cannot verify the baseline");
-        }
-    }
+    assert_linux_glibc_baseline(&exe, "yekitrim")?;
+    assert_linux_glibc_baseline(&tray_exe, "yekitrim-tray")?;
 
     // ---------------------------------------------------------------- 组装
     println!("==> assembling {package_name}");
@@ -959,6 +959,22 @@ fn run_package_linux(
     fs::create_dir_all(package_dir.join("app").join("runtime"))?;
 
     fs::copy(&exe, package_dir.join("yekitrim"))?;
+    fs::copy(&tray_exe, package_dir.join("yekitrim-tray"))?;
+    // 桌面集成：应用菜单项 + 图标。安装方式见 docs/linux.md §3（托盘）。
+    for (src_name, dest_name) in [
+        ("yekitrim.desktop", "yekitrim.desktop"),
+        ("yekitrim.png", "yekitrim.png"),
+    ] {
+        let src = root
+            .join("crates")
+            .join("yekitrim-cli")
+            .join("assets")
+            .join(src_name);
+        if !src.is_file() {
+            return Err(format!("missing desktop asset {} (refusing to package a Linux build with no ${dest_name})", src.display()).into());
+        }
+        fs::copy(&src, package_dir.join(dest_name))?;
+    }
     // WebUI / 字体都编进二进制；v2 包不再带 `resources/` 空壳（字体库首次启动建在
     // `data/users/<uid>/fonts` 与 `data/shared/fonts`）。
 
@@ -1147,6 +1163,35 @@ fn max_glibc_symbol(path: &Path) -> io::Result<Option<(u32, u32)>> {
         }
     }
     Ok(best)
+}
+
+/// Linux 产物 glibc 上限门禁（主程序与托盘各查一次）。
+fn assert_linux_glibc_baseline(
+    path: &Path,
+    label: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    match max_glibc_symbol(path)? {
+        Some((major, minor)) => {
+            println!("    {label}: requires glibc <= {major}.{minor}");
+            if (major, minor) > MAX_GLIBC {
+                return Err(format!(
+                    "{label} needs GLIBC_{major}.{minor}, above the {}.{} baseline.\n\
+                     It was almost certainly built on a rolling-release host instead of the \
+                     pinned container.\n\
+                     Rebuild with:  docker/Dockerfile.linux-x64 (see README).\n\
+                     Shipping it would give users \"version `GLIBC_{major}.{minor}' not found\" \
+                     on every distro we target.",
+                    MAX_GLIBC.0, MAX_GLIBC.1
+                )
+                .into());
+            }
+        }
+        None => {
+            // 一个 GLIBC_x.y 都没有很奇怪（静态链接？）—— 不当失败，但要说出来。
+            println!("    WARNING: {label}: no GLIBC_* symbol versions found; cannot verify the baseline");
+        }
+    }
+    Ok(())
 }
 
 /// Linux 冒烟：起打包好的 `yekitrim server`，验 `/api/health` 与 WebUI，然后杀掉并清理运行态。
@@ -1641,6 +1686,9 @@ fn assert_package_layout(package_dir: &Path) -> Result<(), Box<dyn std::error::E
         "yekitrim.exe",
         "yekitrim",
         "yekitrim-tray.exe",
+        "yekitrim-tray",
+        "yekitrim.desktop",
+        "yekitrim.png",
         "yekitrim.ico",
         "LICENSE",
         "THIRD-PARTY-NOTICES.md",
@@ -1840,5 +1888,30 @@ mod tests {
             MIN_DHAMPIR_HOST_API,
             "host_api 下限漂了：xtask 与 dhampir.rs 要一起改"
         );
+    }
+
+    /// Linux 包根允许的托盘/桌面文件必须在白名单里；
+    /// 否则打包组装完最后一步 assert_package_layout 会把刚打好的包拒掉。
+    #[test]
+    fn linux_tray_files_are_allowed_at_package_root() {
+        let root = std::env::temp_dir().join(format!("xtask-layout-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("app").join("runtime")).unwrap();
+        fs::write(root.join("app/runtime/polish-to-dhampir.mjs"), b"").unwrap();
+        fs::write(root.join("app/runtime/effects.json"), b"{}").unwrap();
+        for name in [
+            "yekitrim",
+            "yekitrim-tray",
+            "yekitrim.desktop",
+            "yekitrim.png",
+            "LICENSE",
+            "THIRD-PARTY-NOTICES.md",
+        ] {
+            fs::write(root.join(name), b"x").unwrap();
+        }
+        assert!(assert_package_layout(&root).is_ok());
+        fs::write(root.join("unexpected.txt"), b"x").unwrap();
+        assert!(assert_package_layout(&root).is_err());
+        let _ = fs::remove_dir_all(&root);
     }
 }

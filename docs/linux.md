@@ -14,7 +14,7 @@
 | HTTP / 任务队列 / 配置 / 账本 | ✅ 平台无关 |
 | ASR（sherpa-onnx） | ✅ 用上面的 TTS-off 库；**绝不能**链 espeak-ng（GPL） |
 | 出片 | ⚠️ 需要 **Dhampir 底座的 Linux 产物**（`dhampir/bin/dhampir` + `preview/` + `VERSION`）；本仓只做转译与音轨 |
-| 托盘 | ❌ Linux 没有托盘；用 systemd user unit / shell 脚本（见 §3） |
+| 托盘 | ✅ `yekitrim-tray`（StatusNotifierItem，薄启动器；见 §3）。GNOME 需 AppIndicator 扩展 |
 | 数据目录 | ⚠️ 默认仍是 **exe 同级**（`YEKITRIM_DATA_DIR` 可覆盖）。系统级安装到只读目录时**必须**设它 |
 
 ## 1. 构建
@@ -22,8 +22,8 @@
 ```bash
 # 1) 一份关掉 TTS 的 sherpa-onnx（不能带 espeak-ng）。已有的话直接指：
 export SHERPA_ONNX_LIB_DIR=/path/to/sherpa-onnx/build/cmake-build/install/lib
-cargo build -p yekitrim-cli --bin yekitrim          # debug
-cargo build --release -p yekitrim-cli --bin yekitrim # release（本机调试用，发布见 §2）
+cargo build -p yekitrim-cli --bins          # debug：yekitrim + yekitrim-tray
+cargo build --release -p yekitrim-cli --bins # release（本机调试用，发布见 §2）
 ```
 
 没有 Linux 库时：在 sherpa-onnx 源码里用 `-DSHERPA_ONNX_ENABLE_TTS=OFF` 编一份静态库，
@@ -48,8 +48,9 @@ cargo xtask package --target linux --skip-build --smoke-test \
 ```
 
 产物：`release/yekitrim-v<版本>-linux-x64.tar.gz`（**tar.gz**，保留 0755）+ `.sha256.txt`。
+包内除 `yekitrim` 外还有 `yekitrim-tray`（Linux 托盘）与 `yekitrim.desktop` / `yekitrim.png`（桌面集成）。
 打包器会做两件强制门禁：`cargo xtask scan`（ELF 里的 espeak-ng/GPL 标记）与
-`GLIBC_* <= 2.39` 检查。缺 Dhampir 产物时用 `--no-dhampir` 只打本体（出片不可用）。
+`GLIBC_* <= 2.39` 检查（主程序与托盘各查一次）。缺 Dhampir 产物时用 `--no-dhampir` 只打本体（出片不可用）。
 
 **2026-10-30 实测**：`yekitrim-v0.4.2-linux-x64.tar.gz` 42.3 MB，sha256 `92ac30d8e…f2e375`；
 scan 5 个标记全 0、glibc 2.39、冒烟 `/api/health` + WebUI 通过。
@@ -66,6 +67,37 @@ YEKITRIM_DATA_DIR="$HOME/.local/share/yekitrim" \
 
 ⚠️ `--local-no-auth` 只允许 loopback，且仍要求 `Host` 为 loopback、写请求同源。
 对外服务不要用它 —— 用账号登录 + `--allow-remote` + 反代，见 `docs/deploy.md`。
+
+### 3.1 桌面托盘（`yekitrim-tray`）
+
+```bash
+./yekitrim-tray        # 或从桌面项启动
+```
+
+行为与 Windows 托盘一致：拉起同目录的 `yekitrim server --local-no-auth --open`，
+然后注册 StatusNotifierItem 托盘图标（左键打开网页，菜单里是实际地址 / 打开网页 / 退出）。
+“退出”先摘图标，再 `POST /api/shutdown`（令牌走 `YEKITRIM_SHUTDOWN_TOKEN` 环境变量），
+等 server 收尾；超时则杀进程组（server 及同组子进程）。托盘自己被杀时，server 通过 `PR_SET_PDEATHSIG=SIGTERM` 被通知优雅关停。
+日志在 `<data>/logs/tray.log`（`YEKITRIM_DATA_DIR` ?? `<exe>/data`）。
+
+⚠️ **桌面环境支持**：托盘用标准 StatusNotifierItem。KDE / XFCE 等原生支持；**GNOME 需要
+AppIndicator（Ubuntu AppIndicators）扩展**。找不到 watcher 时托盘会记日志并等待，服务与页面照常可用，
+只是没有图标；此时只能在终端里停掉 `yekitrim-tray`（或它拉起的 `yekitrim`）。
+托盘进程若被 `kill -9`，只保证 server 进程收到 SIGTERM（server 拉起的 ffmpeg / 底座孙进程是否收尾
+取决于 server 自己的优雅关停，Linux 没有 Windows Job Object 的整树必杀）。
+
+从发行包安装桌面项（解压到 `~/YekiTrim` 为例）：
+
+```bash
+mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor/256x256/apps
+cp ~/YekiTrim/yekitrim.png ~/.local/share/icons/hicolor/256x256/apps/yekitrim.png
+sed "s|^Exec=.*|Exec=$HOME/YekiTrim/yekitrim-tray|" ~/YekiTrim/yekitrim.desktop \
+  > ~/.local/share/applications/yekitrim.desktop
+update-desktop-database ~/.local/share/applications 2>/dev/null || true
+gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor 2>/dev/null || true
+```
+
+（`.desktop` 里的 `Exec=yekitrim-tray` 默认按 PATH 找；把包目录加进 PATH 或按上面改成绝对路径。）
 
 `systemd --user` 示例（`~/.config/systemd/user/yekitrim.service`）：
 
@@ -128,7 +160,8 @@ for f in webui/scripts/check-*.mjs scripts/check-preview-audio.mjs; do node "$f"
 
 ## 5. 已知限制 / 排障
 
-- **没有托盘**（Windows 才有）。Linux 用 systemd unit + `curl /api/shutdown`。
+- **托盘依赖 StatusNotifierItem host**（GNOME 需 AppIndicator 扩展）；没有 watcher 时服务可用但无图标，
+  见 §3.1。非要无桌面常驻就仍用 systemd unit + `curl /api/shutdown`。
 - **数据目录默认 exe 同级**：装到 `/usr/bin` / `/opt` 写不进去时首次启动会失败；设
   `YEKITRIM_DATA_DIR`（或 systemd 的 `Environment=`）。这是**有意只保留一个根**（见根 AGENTS）——
   不要再加"用户目录优先"的第二条查找路。

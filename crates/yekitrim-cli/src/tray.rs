@@ -43,9 +43,11 @@
 fn main() {
     #[cfg(windows)]
     win::main_impl();
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    linux::main_impl();
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
-        eprintln!("yekitrim-tray 只有 Windows 版；其它平台请直接用 `yekitrim server`。");
+        eprintln!("yekitrim-tray 只有 Windows 与 Linux 版；其它平台请直接用 `yekitrim server`。");
         std::process::exit(1);
     }
 }
@@ -956,5 +958,774 @@ mod win {
         let lines: Vec<&str> = s.lines().filter(|l| !l.trim().is_empty()).collect();
         let n = lines.len();
         lines[n.saturating_sub(8)..].join("\n")
+    }
+}
+
+// ============================================================================
+// Linux 托盘：StatusNotifierItem（ksni）+ 薄启动器（2026-12-21）
+// ============================================================================
+//
+// 行为对齐 Windows 的 win 模块：
+//   双击 / 桌面项启动 → 拉起同目录 yekitrim server --local-no-auth --open
+//   托盘左键开网页 / 右键（SNI 菜单）· 实际地址（灰显）/ 打开网页 / 退出
+//   退出 = 摘图标 → POST /api/shutdown（令牌走 env）→ 等收尾 → 超时杀进程组
+//
+// ⚠️ 同样刻意不 use 任何 yekitrim-* crate（见文件头）。所以数据目录、
+// 跨进程契约、日志等规则在本模块里也各有一份字面量/实现 —— 改一处要一起改：
+//   · 数据目录：YEKITRIM_DATA_DIR ?? <exe>/data（docs/file-layout.md）
+//   · 关停令牌 env / header、stdout 地址标记（与 yekitrim-server 的 auth.rs 互钉）
+//
+// ⚠️ Linux 没有 Job Object 那种“父进程无论如何死亡都会带走整棵进程树”的机制。
+// 这里用两条腿尽量逼近：
+//   ① 子进程 pre_exec 里设 PR_SET_PDEATHSIG=SIGTERM（托盘被强杀 ⇒ server 收到 SIGTERM 优雅关停）
+//   ② 子进程 setpgid(0,0) 自成一个进程组；正常退出超时 / 需要强杀时 kill(-pgid, SIGKILL)
+//      —— 收掉 server 及其同组子进程。⚠️ server 的渲染子进程（render_proc）会自己
+//      setpgid 到独立进程组，不在这条 kill 的范围里，由 server 侧的取消/清理负责。
+// 强杀托盘时只保证 server 进程收到 SIGTERM；若 server 自己在优雅关停前还留着忙任务，
+// 那是 server 侧的收尾问题（不是托盘能跨进程解决的）。
+
+#[cfg(target_os = "linux")]
+mod linux {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpStream;
+    use std::os::unix::process::CommandExt;
+    use std::path::PathBuf;
+    use std::process::{Child, Command, Stdio};
+    use std::sync::{Arc, Condvar, LazyLock, Mutex};
+    use std::time::{Duration, Instant};
+
+    use ksni::blocking::TrayMethods;
+
+    // ---------------------------------------------------------------- 跨进程契约
+    /// ⚠️ 必须与 yekitrim-server 的 auth::SHUTDOWN_TOKEN_ENV 逐字一致。
+    const SHUTDOWN_TOKEN_ENV: &str = "YEKITRIM_SHUTDOWN_TOKEN";
+    /// ⚠️ 必须与 yekitrim-server 的 auth::SHUTDOWN_TOKEN_HEADER 逐字一致。
+    const SHUTDOWN_TOKEN_HEADER: &str = "x-yekitrim-shutdown-token";
+    /// 子进程启动日志里的实际地址前缀（契约之二）。
+    const URL_MARKER: &str = "WebUI: http://";
+    /// “已经有一个在跑”时 server 打的那句。
+    const ALREADY_RUNNING_MARKER: &str = "已有一个 YekiTrim";
+
+    /// 等子进程把监听地址打出来的上限（与 Windows 侧同值）。
+    const READY_TIMEOUT: Duration = Duration::from_secs(45);
+    /// 发出关停请求后等子进程自己收尾的上限（server 侧还有 3 秒优雅时限）。
+    const EXIT_TIMEOUT: Duration = Duration::from_secs(10);
+
+    /// 托盘内嵌图标（由 assets/yekitrim.ico 的 64px 帧导出；改图标要一起改）。
+    static ICON: LazyLock<Option<ksni::Icon>> = LazyLock::new(|| {
+        let icon = decode_png_argb(include_bytes!("../assets/yekitrim-64.png"));
+        if icon.is_none() {
+            log("托盘图标解码失败，退回 icon_name（主题里可能没有 yekitrim 图标）");
+        }
+        icon
+    });
+
+    /// 托盘与主线程共享的状态（ksni 回调在线程里跑，所以全用 Arc<Shared>）。
+    struct Shared {
+        /// 子进程 stdout 里抓到的实际地址（端口被占时 server 会换端口）。
+        url: Mutex<Option<String>>,
+        child: Mutex<Option<Child>>,
+        token: String,
+        stopping: Mutex<bool>,
+        stop: Mutex<bool>,
+        stop_cv: Condvar,
+    }
+
+    impl Shared {
+        fn open(&self) {
+            match self.url.lock().unwrap().clone() {
+                Some(u) => open_url(&u),
+                None => notify_user(
+                    "YekiTrim",
+                    "服务还在启动中（或启动失败）。\n详情见数据目录 logs/ 下的日志。",
+                ),
+            }
+        }
+
+        fn signal_stop(&self) {
+            let mut stopped = self.stop.lock().unwrap();
+            *stopped = true;
+            self.stop_cv.notify_all();
+        }
+
+        /// 菜单“退出”只做标记 + 唤醒主线程；真正的关停在主线程里做（不能阻塞菜单回调）。
+        fn request_quit(&self) {
+            let mut stopping = self.stopping.lock().unwrap();
+            if *stopping {
+                return;
+            }
+            *stopping = true;
+            drop(stopping);
+            self.signal_stop();
+        }
+
+        fn wait_stop(&self) {
+            let mut stopped = self.stop.lock().unwrap();
+            while !*stopped {
+                stopped = self.stop_cv.wait(stopped).unwrap();
+            }
+        }
+    }
+
+    /// ksni 的 Tray 实现：图标 + 菜单 + 左键激活。
+    struct TrayItem {
+        shared: Arc<Shared>,
+    }
+
+    impl ksni::Tray for TrayItem {
+        fn id(&self) -> String {
+            "yekitrim".into()
+        }
+
+        fn title(&self) -> String {
+            "YekiTrim".into()
+        }
+
+        fn icon_name(&self) -> String {
+            // 主题里可能有同名的安装图标；内嵌 pixmap 仍然是主来源。
+            "yekitrim".into()
+        }
+
+        fn icon_pixmap(&self) -> Vec<ksni::Icon> {
+            ICON.iter().cloned().collect()
+        }
+
+        fn tool_tip(&self) -> ksni::ToolTip {
+            ksni::ToolTip {
+                icon_name: "yekitrim".into(),
+                icon_pixmap: self.icon_pixmap(),
+                title: "YekiTrim".into(),
+                description: "切片工作台（左键开网页，右键更多）".into(),
+            }
+        }
+
+        fn activate(&mut self, _x: i32, _y: i32) {
+            self.shared.open();
+        }
+
+        fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
+            use ksni::menu::StandardItem;
+
+            let addr = self
+                .shared
+                .url
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or_else(|| "启动中…".to_string());
+            vec![
+                StandardItem {
+                    label: addr,
+                    enabled: false,
+                    ..Default::default()
+                }
+                .into(),
+                ksni::MenuItem::Separator,
+                StandardItem {
+                    label: "打开网页".into(),
+                    activate: Box::new(|t: &mut TrayItem| t.shared.open()),
+                    ..Default::default()
+                }
+                .into(),
+                ksni::MenuItem::Separator,
+                StandardItem {
+                    label: "退出".into(),
+                    activate: Box::new(|t: &mut TrayItem| t.shared.request_quit()),
+                    ..Default::default()
+                }
+                .into(),
+            ]
+        }
+
+        /// 覆盖默认实现（默认只设 NO_ABOUT_TO_SHOW、不刷新）：
+        /// 菜单打开前刷新一次，避免“启动中…”在地址就绪后还一直挂着。
+        fn menu_about_to_show(&mut self) {}
+
+        fn watcher_offline(&self, reason: ksni::OfflineReason) -> bool {
+            log(format!(
+                "StatusNotifierWatcher 离线（{reason:?}）：GNOME 需要 AppIndicator 扩展；等待其恢复"
+            ));
+            true
+        }
+
+        fn watcher_online(&self) {
+            log("StatusNotifierWatcher 已恢复，托盘图标应已出现");
+        }
+    }
+
+    // ---------------------------------------------------------------- 小工具
+    fn crate_dir() -> Option<PathBuf> {
+        std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+    }
+
+    /// 数据目录。⚠️ 这里是 yekitrim_core::path::data_dir() 规则的第二份实现
+    /// （YEKITRIM_DATA_DIR ?? <exe>/data），只为放 <data>/logs/tray.log。
+    fn data_dir() -> PathBuf {
+        std::env::var_os("YEKITRIM_DATA_DIR")
+            .map(PathBuf::from)
+            .filter(|p| !p.as_os_str().is_empty())
+            .or_else(|| crate_dir().map(|d| d.join("data")))
+            .unwrap_or_else(|| PathBuf::from("."))
+    }
+
+    fn log(msg: impl AsRef<str>) {
+        let dir = data_dir().join("logs");
+        let _ = std::fs::create_dir_all(&dir);
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(dir.join("tray.log"))
+        {
+            let ts = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let _ = writeln!(f, "[{ts}] {}", msg.as_ref());
+        }
+    }
+
+    /// 失败要让人看得见（桌面项启动时没有终端）。优先 notify-send，失败才落 stderr。
+    fn notify_user(title: &str, body: &str) {
+        log(format!("{title}：{}", body.replace('\n', " / ")));
+        let ok = Command::new("notify-send")
+            .args(["--app-name=YekiTrim", title, body])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if !ok {
+            eprintln!("{title}\n{body}");
+        }
+    }
+
+    /// 开浏览器（xdg-open 在子线程里等，别卡住托盘回调）。
+    fn open_url(url: &str) {
+        let url = url.to_string();
+        std::thread::spawn(move || {
+            match Command::new("xdg-open")
+                .arg(&url)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+            {
+                Ok(st) if st.success() => {}
+                Ok(st) => log(format!("xdg-open 打开 {url} 失败（{st}）")),
+                Err(e) => log(format!("无法调用 xdg-open 打开 {url}：{e}")),
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- 保证子进程是最新的
+    /// 工作区里最新的源码修改时间（crates/*/src/** + 各 Cargo.toml + Cargo.lock）。
+    fn newest_source_mtime(root: &std::path::Path) -> Option<std::time::SystemTime> {
+        let mut newest: Option<std::time::SystemTime> = None;
+        let mut bump = |p: &std::path::Path| {
+            if let Some(t) = std::fs::metadata(p).ok().and_then(|m| m.modified().ok()) {
+                if newest.is_none_or(|cur| t > cur) {
+                    newest = Some(t);
+                }
+            }
+        };
+        for f in ["Cargo.toml", "Cargo.lock"] {
+            bump(&root.join(f));
+        }
+        let crates = root.join("crates");
+        let Ok(rd) = std::fs::read_dir(&crates) else {
+            return newest;
+        };
+        for entry in rd.flatten() {
+            let cdir = entry.path();
+            if !cdir.is_dir() {
+                continue;
+            }
+            bump(&cdir.join("Cargo.toml"));
+            let mut stack = vec![cdir.join("src")];
+            while let Some(d) = stack.pop() {
+                let Ok(rd) = std::fs::read_dir(&d) else {
+                    continue;
+                };
+                for e in rd.flatten() {
+                    let p = e.path();
+                    if p.is_dir() {
+                        stack.push(p);
+                    } else {
+                        bump(&p);
+                    }
+                }
+            }
+        }
+        newest
+    }
+
+    /// 开发时：cargo run --bin yekitrim-tray 只编 tray，不连带编同目录的 yekitrim。
+    /// 发行包目录里没有 crates/，所以这里天然 no-op。失败只警告不拦启动。
+    fn ensure_server_binary() {
+        let Some(dir) = crate_dir() else { return };
+        let exe = dir.join("yekitrim");
+        let Some(root) = dir.parent().and_then(|p| p.parent()) else {
+            return;
+        };
+        if !root
+            .join("crates")
+            .join("yekitrim-cli")
+            .join("src")
+            .join("main.rs")
+            .is_file()
+        {
+            return;
+        }
+        let stale = match std::fs::metadata(&exe) {
+            Ok(m) => match m.modified().ok() {
+                Some(exe_t) => newest_source_mtime(&root).is_none_or(|src_t| src_t > exe_t),
+                None => false,
+            },
+            Err(_) => true,
+        };
+        if !stale {
+            return;
+        }
+        log("检测到 yekitrim 过期，正在编译…");
+        let mut cmd = Command::new("cargo");
+        cmd.args(["build", "--bin", "yekitrim"]);
+        // target/release 下启动的托盘要编 release，否则更新的是 target/debug 里那份。
+        if dir.file_name().and_then(|n| n.to_str()) == Some("release") {
+            cmd.arg("--release");
+        }
+        cmd.current_dir(&root)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        match cmd.status() {
+            Ok(st) if st.success() => log("yekitrim 已重编"),
+            Ok(st) => log(format!("编译 yekitrim 失败（{st}），将用现有二进制启动")),
+            Err(e) => log(format!("无法调用 cargo 编译 yekitrim：{e}，将用现有二进制启动")),
+        }
+    }
+
+    // ---------------------------------------------------------------- 起子进程
+    fn spawn_server(token: &str) -> std::io::Result<Child> {
+        let exe = crate_dir()
+            .map(|d| d.join("yekitrim"))
+            .filter(|p| p.is_file())
+            .ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::NotFound, "同目录找不到 yekitrim")
+            })?;
+        let mut cmd = Command::new(exe);
+        cmd.arg("server")
+            // 桌面单机形态：免登录（服务端还有两道闸，见 server 侧 api 卡）
+            .arg("--local-no-auth");
+        // 端口覆盖：只认 YEKITRIM_PORT；不设就交给 server 自己的权威常量。
+        if let Ok(p) = std::env::var("YEKITRIM_PORT") {
+            if !p.trim().is_empty() {
+                cmd.arg("--port").arg(p.trim());
+            }
+        }
+        cmd.arg("--open")
+            .env(SHUTDOWN_TOKEN_ENV, token)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+
+        let parent_pid = unsafe { libc::getpid() };
+        // ⚠️ pre_exec 在 fork 后、exec 前运行：只能做 async-signal-safe 的 libc 调用。
+        unsafe {
+            cmd.pre_exec(move || {
+                // 托盘死（哪怕是 SIGKILL）⇒ server 收到 SIGTERM（走 server 的优雅关停）。
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                // 自成进程组：正常退出超时 / 强制清理时可以 kill(-pgid) 收掉 server 及其同组子进程。
+                // （server 自己把渲染子进程 setpgid 到独立组的那些由 render_proc 负责。）
+                if libc::setpgid(0, 0) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                // fork 与 prctl 之间父进程已经没了的竞态：直接失败，别留孤儿。
+                if libc::getppid() != parent_pid {
+                    return Err(std::io::Error::other("tray parent exited before exec"));
+                }
+                Ok(())
+            });
+        }
+        cmd.spawn()
+    }
+
+    /// 持续读一个子进程输出流，逐行交给 on_line（必须读到 EOF，否则管道满了子进程卡死）。
+    fn pump<R: Read + Send + 'static>(r: R, on_line: Arc<dyn Fn(&str) + Send + Sync>) {
+        std::thread::spawn(move || {
+            for line in BufReader::new(r).lines().map_while(Result::ok) {
+                on_line(&line);
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- 关停请求
+    /// 往控制端点发一次 POST /api/shutdown（手写 HTTP，本进程不链接 HTTP 栈）。
+    fn post_shutdown(url: &str, token: &str) -> bool {
+        let Some(rest) = url.strip_prefix("http://") else {
+            return false;
+        };
+        let hostport = rest.split('/').next().unwrap_or(rest);
+        let addr = if hostport.contains(':') {
+            hostport.to_string()
+        } else {
+            format!("{hostport}:80")
+        };
+        let Ok(sa) = addr.parse() else { return false };
+        let Ok(mut s) = TcpStream::connect_timeout(&sa, Duration::from_secs(3)) else {
+            return false;
+        };
+        let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
+        let req = format!(
+            "POST /api/shutdown HTTP/1.0\r\nHost: {hostport}\r\n{SHUTDOWN_TOKEN_HEADER}: {token}\r\nContent-Length: 0\r\n\r\n"
+        );
+        if s.write_all(req.as_bytes()).is_err() {
+            return false;
+        }
+        let mut resp = String::new();
+        let _ = s.read_to_string(&mut resp);
+        resp.lines()
+            .next()
+            .map(|l| l.contains(" 200"))
+            .unwrap_or(false)
+    }
+
+    fn wait_exit(ch: &mut Child, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        while Instant::now() < deadline {
+            match ch.try_wait() {
+                Ok(Some(_)) => return true,
+                Ok(None) => std::thread::sleep(Duration::from_millis(150)),
+                Err(_) => return false,
+            }
+        }
+        false
+    }
+
+    /// 杀整个进程组（子进程 setpgid(0,0) 自成一组的正理由见 spawn_server）。
+    fn kill_group(pid: u32) {
+        unsafe {
+            libc::kill(-(pid as i32), libc::SIGKILL);
+            libc::kill(pid as i32, libc::SIGKILL);
+        }
+    }
+
+    // ---------------------------------------------------------------- 图标
+    /// 把 PNG 解码成 SNI 的 ARGB32（网络字节序：A,R,G,B），不引入 image 全家桶。
+    fn decode_png_argb(bytes: &[u8]) -> Option<ksni::Icon> {
+        let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
+        dec.set_transformations(
+            png::Transformations::EXPAND
+                | png::Transformations::ALPHA
+                | png::Transformations::STRIP_16,
+        );
+        let mut reader = dec.read_info().ok()?;
+        let mut buf = vec![0u8; reader.output_buffer_size()?];
+        let info = reader.next_frame(&mut buf).ok()?;
+        let (w, h) = (info.width as usize, info.height as usize);
+        let bpp = match info.color_type {
+            png::ColorType::Rgba => 4,
+            png::ColorType::Rgb => 3,
+            png::ColorType::GrayscaleAlpha => 2,
+            png::ColorType::Grayscale => 1,
+            png::ColorType::Indexed => return None,
+        };
+        let mut data = Vec::with_capacity(w.saturating_mul(h).saturating_mul(4));
+        let line = info.line_size;
+        if line < w * bpp || buf.len() < line * h {
+            return None;
+        }
+        for y in 0..h {
+            let row = &buf[y * line..y * line + w * bpp];
+            for p in row.chunks_exact(bpp) {
+                match info.color_type {
+                    png::ColorType::Rgba => data.extend_from_slice(&[p[3], p[0], p[1], p[2]]),
+                    png::ColorType::Rgb => data.extend_from_slice(&[0xff, p[0], p[1], p[2]]),
+                    png::ColorType::GrayscaleAlpha => {
+                        data.extend_from_slice(&[p[1], p[0], p[0], p[0]])
+                    }
+                    png::ColorType::Grayscale => data.extend_from_slice(&[0xff, p[0], p[0], p[0]]),
+                    png::ColorType::Indexed => return None,
+                }
+            }
+        }
+        Some(ksni::Icon {
+            width: w as i32,
+            height: h as i32,
+            data,
+        })
+    }
+
+    // ---------------------------------------------------------------- 主流程
+    pub fn main_impl() {
+        let token = new_token();
+        ensure_server_binary();
+
+        let mut child = match spawn_server(&token) {
+            Ok(c) => c,
+            Err(e) => {
+                notify_user(
+                    "YekiTrim 启动失败",
+                    &format!(
+                        "无法启动同目录的 yekitrim：{e}\n\n托盘需要和 yekitrim 放在同一个目录里。"
+                    ),
+                );
+                return;
+            }
+        };
+        log(format!("已起子进程 pid={}", child.id()));
+
+        let shared = Arc::new(Shared {
+            url: Mutex::new(None),
+            child: Mutex::new(None),
+            token: token.clone(),
+            stopping: Mutex::new(false),
+            stop: Mutex::new(false),
+            stop_cv: Condvar::new(),
+        });
+        let tail: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+
+        // stdout：抓实际地址；两个流都必须持续排空。
+        if let Some(out) = child.stdout.take() {
+            let sh = Arc::clone(&shared);
+            let tl = Arc::clone(&tail);
+            pump(
+                out,
+                Arc::new(move |line: &str| {
+                    if let Some(i) = line.find(URL_MARKER) {
+                        let addr = line[i + URL_MARKER.len()..]
+                            .split_whitespace()
+                            .next()
+                            .unwrap_or("")
+                            .trim_end_matches('/');
+                        if !addr.is_empty() {
+                            let url = format!("http://{addr}");
+                            let mut g = sh.url.lock().unwrap();
+                            if g.is_none() {
+                                log(format!("实际地址 = {url}"));
+                            }
+                            *g = Some(url);
+                        }
+                    }
+                    keep_tail(&tl, line);
+                }),
+            );
+        }
+        if let Some(err) = child.stderr.take() {
+            let tl = Arc::clone(&tail);
+            pump(
+                err,
+                Arc::new(move |line: &str| {
+                    keep_tail(&tl, line);
+                }),
+            );
+        }
+        *shared.child.lock().unwrap() = Some(child);
+
+        // 等“就绪 / 已在运行 / 失败”三者之一。
+        let deadline = Instant::now() + READY_TIMEOUT;
+        loop {
+            if shared.url.lock().unwrap().is_some() {
+                break;
+            }
+            let exited = {
+                let mut g = shared.child.lock().unwrap();
+                match g.as_mut().map(|c| c.try_wait()) {
+                    Some(Ok(Some(st))) => Some(st.code()),
+                    Some(Err(_)) => Some(None),
+                    _ => None,
+                }
+            };
+            if let Some(code) = exited {
+                let out = tail_text(&tail);
+                if code == Some(0) && out.contains(ALREADY_RUNNING_MARKER) {
+                    log("已有实例在跑，已打开它的页面，托盘退出");
+                    return;
+                }
+                notify_user(
+                    "YekiTrim 启动失败",
+                    &format!(
+                        "子进程退出（code={code:?}）。\n\n最近输出：\n{}",
+                        short_tail(&out)
+                    ),
+                );
+                return;
+            }
+            if Instant::now() >= deadline {
+                log("等待就绪超时");
+                if let Some(mut c) = shared.child.lock().unwrap().take() {
+                    kill_group(c.id());
+                    let _ = c.wait();
+                }
+                notify_user(
+                    "YekiTrim 启动超时",
+                    &format!(
+                        "等了 {} 秒还没看到服务就绪。\n\n最近输出：\n{}",
+                        READY_TIMEOUT.as_secs(),
+                        short_tail(&tail_text(&tail))
+                    ),
+                );
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+
+        // 子进程若自己退了（崩溃 / 被 /api/shutdown 停止），让托盘也收工。
+        {
+            let sh = Arc::clone(&shared);
+            std::thread::spawn(move || loop {
+                std::thread::sleep(Duration::from_millis(700));
+                if *sh.stopping.lock().unwrap() {
+                    return;
+                }
+                let exited = {
+                    let mut g = sh.child.lock().unwrap();
+                    match g.as_mut().map(|c| c.try_wait()) {
+                        Some(Ok(Some(_))) => true,
+                        _ => false,
+                    }
+                };
+                if exited {
+                    log("子进程已退出，托盘跟着收工");
+                    sh.signal_stop();
+                    return;
+                }
+            });
+        }
+
+        // 建 SNI 托盘。assume_sni_available(true)：桌面刚起/扩展稍后才加载时
+        // watcher 暂时不在也继续等，watcher_offline 会记日志。
+        let handle = match (TrayItem {
+            shared: Arc::clone(&shared),
+        })
+        .assume_sni_available(true)
+        .spawn()
+        {
+            Ok(h) => h,
+            Err(e) => {
+                // 没有可用的 SNI（例如无 D-Bus / 无桌面）。服务已启动且页面已打开：
+                // 不杀它，保持进程存活（否则 PDEATHSIG 会把 server 一起收走）。
+                log(format!("托盘创建失败：{e}"));
+                notify_user(
+                    "YekiTrim 托盘不可用",
+                    &format!(
+                        "无法创建系统托盘：{e}\n\n服务与页面仍可用；需要退出时结束 yekitrim-tray 进程。"
+                    ),
+                );
+                shared.wait_stop();
+                return;
+            }
+        };
+        log("系统托盘已注册（StatusNotifierItem）");
+
+        // 菜单“退出”或子进程自己退出都会走到这里。
+        shared.wait_stop();
+        // 先摘图标：server 侧收尾最多 10 秒，图标还挂着用户会以为“退出没反应”。
+        handle.shutdown().wait();
+
+        let leftover = { shared.child.lock().unwrap().take() };
+        if let Some(mut c) = leftover {
+            if let Some(url) = shared.url.lock().unwrap().clone() {
+                let sent = post_shutdown(&url, &shared.token);
+                log(format!("关停请求已发出={sent}（{url}）"));
+                if wait_exit(&mut c, EXIT_TIMEOUT) {
+                    log("子进程已正常退出");
+                    return;
+                }
+                log("等超时，强制结束子进程组");
+            } else {
+                log("没有拿到实际地址，直接结束子进程组");
+            }
+            kill_group(c.id());
+            let _ = c.wait();
+        }
+    }
+
+    /// 32 字节十六进制令牌（与 Windows 侧同算法；只在本次会话 + loopback 上有效）。
+    fn new_token() -> String {
+        let t = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let stack = &t as *const _ as usize;
+        let mut x = t as u64
+            ^ ((t >> 64) as u64).rotate_left(17)
+            ^ (std::process::id() as u64).rotate_left(33)
+            ^ (stack as u64);
+        let mut s = String::with_capacity(32);
+        for _ in 0..4 {
+            x ^= x >> 12;
+            x ^= x << 25;
+            x ^= x >> 27;
+            s.push_str(&format!("{:016x}", x.wrapping_mul(0x2545_F491_4F6C_DD1D)));
+        }
+        s
+    }
+
+    fn keep_tail(tail: &Arc<Mutex<Vec<String>>>, line: &str) {
+        let mut t = tail.lock().unwrap();
+        if t.len() >= 40 {
+            t.remove(0);
+        }
+        t.push(line.to_string());
+    }
+
+    fn tail_text(tail: &Arc<Mutex<Vec<String>>>) -> String {
+        tail.lock().unwrap().join("\n")
+    }
+
+    fn short_tail(s: &str) -> String {
+        let lines: Vec<&str> = s.lines().filter(|l| !l.trim().is_empty()).collect();
+        let n = lines.len();
+        lines[n.saturating_sub(8)..].join("\n")
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// 内嵌图标必须真的能解出 ARGB32：解码失败是静默退回 icon_name，
+        /// 主题里没有 yekitrim 时托盘就会没图标。
+        #[test]
+        fn embedded_tray_icon_decodes_to_argb() {
+            let icon = decode_png_argb(include_bytes!("../assets/yekitrim-64.png"))
+                .expect("embedded tray icon must decode");
+            assert_eq!((icon.width, icon.height), (64, 64));
+            assert_eq!(icon.data.len(), 64 * 64 * 4);
+            assert!(
+                icon.data.chunks_exact(4).any(|p| p[0] != 0),
+                "icon must have at least one non-transparent pixel"
+            );
+        }
+
+        /// 菜单“退出”的回调只置位 + 唤醒主线程；别让它阻塞在 D-Bus 回调里。
+        #[test]
+        fn request_quit_wakes_wait_stop() {
+            let shared = Arc::new(Shared {
+                url: Mutex::new(None),
+                child: Mutex::new(None),
+                token: String::new(),
+                stopping: Mutex::new(false),
+                stop: Mutex::new(false),
+                stop_cv: Condvar::new(),
+            });
+            let waiter = {
+                let s = Arc::clone(&shared);
+                std::thread::spawn(move || {
+                    s.wait_stop();
+                    true
+                })
+            };
+            shared.request_quit();
+            assert!(waiter.join().unwrap());
+            assert!(*shared.stopping.lock().unwrap());
+            // 重复点击“退出”不能把信号搞乱（stop 必须保持置位）。
+            shared.request_quit();
+            assert!(*shared.stop.lock().unwrap());
+        }
     }
 }
