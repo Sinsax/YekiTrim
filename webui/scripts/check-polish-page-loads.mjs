@@ -185,7 +185,7 @@ await send('Runtime.enable')
 await send('Page.enable')
 
 // ── 断言编辑器真正挂起来了（这页真正"能打开"的判据）。
-// ⚠️ 新壳的 Teleport 目标 #polish-props-dock 在 PolishWorkbench 右属性栏里用 v-show **常驻 document**，
+// ⚠️ 新壳的 Teleport 目标 #polish-props-dock 在 EditorHost 预览卡左侧 .props-host 里（编辑态渲染时**常驻 document**），
 //    不能只等它 —— 真正能证明"编辑器挂起来"的是 .editor-host / .preview-card。
 await send('Page.navigate', { url: proUrl })
 

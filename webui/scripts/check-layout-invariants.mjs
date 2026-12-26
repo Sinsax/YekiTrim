@@ -432,9 +432,8 @@ for (const [file, src, names] of CRITICAL_BINDINGS) {
 }
 
 
-// ── ⑰ 精修右 dock：三页签 + 空属性 dock + 三页签阶段设置（S5 改写：旧 PolishView 右栏 → 新 dock）──
-// 旧锚点（`.right-col` / `.side-tabs` / `#tl-props-host` / openLane 三组面板）已随 PolishView 删除；
-// 新页把「属性 / 阶段设置 / LLM 预设」拆成 dock 三页签，属性面板走 #polish-props-dock 空容器。
+// ── ⑰ 精修：块属性在视频左侧 + 右栏「画面与轨道 / LLM 预设」两页签（2026-12-26 用户口径：块属性回到视频左侧）──
+// 块属性空容器 #polish-props-dock 在 EditorHost 预览卡内、排在视频舞台之前；右栏只放阶段设置与 LLM 预设。
 {
   const dockTabs = (s) => {
     const at = s.indexOf('<div class="dock-tabs">')
@@ -442,15 +441,23 @@ for (const [file, src, names] of CRITICAL_BINDINGS) {
     const end = s.indexOf('</div>', at)
     return [...s.slice(at, end).matchAll(/dockTab === '(\w+)'/g)].map((m) => m[1])
   }
-  check('⑰ dock 三页签：属性 / 阶段设置 / LLM 预设', dockTabs(polishWorkbench), ['props', 'settings', 'llm'])
-  check('⑰ dock 三个 pane 用 v-show（属性 dock 必须留在 document 里）',
-    /v-show="dockTab === 'props'"/.test(polishWorkbench)
-      && /v-show="dockTab === 'settings'"/.test(polishWorkbench)
+  check('⑰ 右栏两页签：画面与轨道 / LLM 预设（不再把块属性藏右栏页签）', dockTabs(polishWorkbench), ['settings', 'llm'])
+  check('⑰ 右栏两个 pane 用 v-show（不随切页签卸载）',
+    /v-show="dockTab === 'settings'"/.test(polishWorkbench)
       && /v-show="dockTab === 'llm'"/.test(polishWorkbench)
       && !polishWorkbench.includes('v-if="dockTab ==='), true)
   const emptyDock = (s) => /<div id="polish-props-dock" class="props-dock-host"><\/div>/.test(s)
-  check('⑰ #polish-props-dock 是空容器（Teleport 目标）', emptyDock(polishWorkbench), true)
-  check('⑰ EditorHost 显式 props-target=#polish-props-dock', /props-target="#polish-props-dock"/.test(editorHost), true)
+  const dockUnique = (s1, s2) => (s1 + s2).split('id="polish-props-dock"').length - 1 === 1
+  check('⑰ #polish-props-dock 是 EditorHost 内的空容器（Teleport 目标）且全页唯一',
+    emptyDock(editorHost) && !polishWorkbench.includes('id="polish-props-dock"') && dockUnique(polishWorkbench, editorHost), true)
+  const propsLeftOfVideo = (s) => {
+    const a = s.indexOf('class="props-host"')
+    const b = s.indexOf('class="preview-stage"')
+    return a >= 0 && b >= 0 && a < b
+  }
+  check('⑰ 块属性列 .props-host 排在视频 .preview-stage 之前（左属性 + 右视频，与旧版一致）',
+    propsLeftOfVideo(editorHost) && /\.preview-row\s*\{\s*display:\s*grid/.test(editorHost)
+      && /props-target="#polish-props-dock"/.test(editorHost), true)
   check('⑰ TimelineEditor 保留 propsTarget 默认 + 挂载后才设 Teleport 目标',
     /propsTarget: \{ type: String, default: '#tl-props-host' \}/.test(timelineEditor)
       && /const teleportTo = ref\(''\)/.test(timelineEditor)
@@ -465,12 +472,19 @@ for (const [file, src, names] of CRITICAL_BINDINGS) {
     ['字幕字体', '弹幕偏移', '贴纸来源', '弹幕位置', '人物位置', '片头', '片尾'].every((k) => polishSettings.includes(k)), true)
   check('⑰ 旧 .right-col / .side-tabs 锚点已退场（新页不靠旧 DOM）',
     !/class="right-col"|class="side-tabs"/.test(polishWorkbench + polishSettings), true)
-  const dockTabsOk = (s) => JSON.stringify(dockTabs(s)) === JSON.stringify(['props', 'settings', 'llm'])
+  const dockTabsOk = (s) => JSON.stringify(dockTabs(s)) === JSON.stringify(['settings', 'llm'])
   const stageTabsOk = (s) => JSON.stringify(stageTabs(s)) === JSON.stringify(['project', 'canvas', 'intro'])
   const MUT17 = [
-    ['dock 少了一个页签（LLM 预设没了）', polishWorkbench, (s) => s.replace(/dockTab === 'llm'/g, "dockTab === 'llmX'"), dockTabsOk],
-    ['属性 dock 改成 v-if（切页签就卸载，Teleport 目标消失）', polishWorkbench, (s) => s.replace("v-show=\"dockTab === 'props'\"", "v-if=\"dockTab === 'props'\""), (m) => /v-show="dockTab === 'props'"/.test(m) && !m.includes('v-if="dockTab ===')],
-    ['往 Teleport 目标里塞子节点', polishWorkbench, (s) => s.replace('<div id="polish-props-dock" class="props-dock-host"></div>', '<div id="polish-props-dock" class="props-dock-host"><span></span></div>'), emptyDock],
+    ['右栏少了一个页签（LLM 预设没了）', polishWorkbench, (s) => s.replace(/dockTab === 'llm'/g, "dockTab === 'llmX'"), dockTabsOk],
+    ['右栏设置 pane 改成 v-if（切页签就卸载）', polishWorkbench, (s) => s.replace("v-show=\"dockTab === 'settings'\"", "v-if=\"dockTab === 'settings'\""), (m) => /v-show="dockTab === 'settings'"/.test(m) && !m.includes('v-if="dockTab ===')],
+    ['块属性跑到视频右侧（props-host 排到 preview-stage 后）', editorHost, (s) => {
+      const a = s.indexOf('        <div class="props-host">')
+      const b = s.indexOf('        <div class="preview-stage">')
+      if (a < 0 || b < 0 || a >= b) return s
+      const blockA = s.slice(a, b)
+      return s.slice(0, a) + s.slice(b, s.indexOf('    </section>', b)) + blockA + s.slice(s.indexOf('    </section>', b))
+    }, propsLeftOfVideo],
+    ['往 Teleport 目标里塞子节点', editorHost, (s) => s.replace('<div id="polish-props-dock" class="props-dock-host"></div>', '<div id="polish-props-dock" class="props-dock-host"><span></span></div>'), emptyDock],
     ['阶段设置少了一个页签（片头片尾）', polishSettings, (s) => s.replace("@click=\"tab = 'intro'\"", "@click=\"tab = 'introX'\""), stageTabsOk],
     ['阶段设置删掉弹幕偏移（旧能力静默丢）', polishSettings, (s) => s.replaceAll('弹幕偏移', '偏移'), (m) => m.includes('弹幕偏移')],
   ]
@@ -1234,25 +1248,29 @@ console.log('\n㉖ 播放区读数：时钟 + 总秒数')
 }
 
 
-// ── ㉗ LLM 剪辑在右 dock 的「LLM 预设」页签（S5 改写：旧右栏项目设置 → dock 三页签之一）──
+// ── ㉗ LLM 剪辑在右 dock 的「LLM 预设」页签（右栏两页签：画面与轨道 → LLM 预设）──
 console.log('\n㉗ LLM 剪辑在右 dock「LLM 预设」页签')
 {
   const llmTab = (s) => /dockTab === 'llm'/.test(s) && /<PolishLlmPreset/.test(s)
   const tabOrder = (s) => {
     const at = s.indexOf('<div class="dock-tabs">')
+    if (at < 0) return false
     const end = s.indexOf('</div>', at)
     const b = s.slice(at, end)
-    return b.indexOf("dockTab === 'props'") < b.indexOf("dockTab === 'settings'")
-      && b.indexOf("dockTab === 'settings'") < b.indexOf("dockTab === 'llm'")
+    const si = b.indexOf("dockTab === 'settings'")
+    const li = b.indexOf("dockTab === 'llm'")
+    return si >= 0 && li >= 0 && si < li
   }
   const notInSettings = (s) => !/runLlm|runLlmJob|runLlmSegment/.test(s)
   const llmActions = (s) => /@click="runAll"/.test(s) && /function redoSeg\(/.test(s) && /@click="redoSeg\(i\)"/.test(s)
   check('㉗ 右 dock 有「LLM 预设」页签并渲染 PolishLlmPreset', llmTab(polishWorkbench), true)
-  check('㉗ 页签顺序：属性 → 阶段设置 → LLM 预设（阶段设置里没有 LLM 剪辑）', tabOrder(polishWorkbench) && notInSettings(polishSettings), true)
+  check('㉗ 页签顺序：画面与轨道 → LLM 预设（阶段设置里没有 LLM 剪辑）', tabOrder(polishWorkbench) && notInSettings(polishSettings), true)
   check('㉗ LLM 预设页签接全部重做 + 只重做本段（runAll / redoSeg）', llmActions(polishLlmPreset), true)
   const MUT27 = [
     ['dock 里的 LLM 页签摘掉（能力静默消失）', polishWorkbench,
       (s) => s.replaceAll("dockTab === 'llm'", "dockTab === 'llmX'"), llmTab],
+    ['两页签顺序颠倒（LLM 排到画面与轨道前）', polishWorkbench,
+      (s) => s.replace("dockTab === 'settings'", "dockTab === 'tmpSwap'").replaceAll("dockTab === 'llm'", "dockTab === 'settings'").replace("dockTab === 'tmpSwap'", "dockTab === 'llm'"), tabOrder],
     ['阶段设置里塞回 runLlm（两处入口）', polishSettings,
       (s) => s + '\nrunLlm(', notInSettings],
     ['智能剪辑按钮不再接 runAll（点不动）', polishLlmPreset,

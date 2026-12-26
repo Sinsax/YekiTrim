@@ -43,7 +43,7 @@
               type="button"
               :aria-expanded="drawerOpen"
               @click="drawerOpen = true"
-            >属性 / 设置</button>
+            >画面 / LLM</button>
             <button class="mini-btn polish-asset-open" type="button" title="打开素材库（视频 / 贴纸 / 音效 / 字体）" @click="assetDockRef?.open('')">素材库</button>
           </div>
         </header>
@@ -95,7 +95,7 @@
             <button class="btn btn-primary" :disabled="scopeBusy" :title="scopeBusy ? '该片段正在' + scopeBusyText : ''" @click="initProject">初始化</button>
           </div>
 
-          <!-- 编辑模式才分「主列 + 右属性栏」；封面 / 导出模式整块占满主区宽。 -->
+          <!-- 编辑模式才分「主列 + 右设置栏」；封面 / 导出模式整块占满主区宽。 -->
           <div v-else class="polish-body" :class="{ 'with-aside': mode === 'edit' && !isDrawer }">
             <div class="polish-stage-col">
               <!-- v-show 切模式：不卸载 EditorHost，#dhampir-canvas 只 attach 一次。 -->
@@ -162,9 +162,9 @@
               />
             </div>
 
-            <!-- 右属性栏：DOM 位置固定不变（#polish-props-dock 稳定，Teleport 目标永不漂移），
-                 宽屏用 position:sticky 在第二列；窄屏用 CSS position:fixed 做抽屉（top:58px 让开 .crumbs），
-                 全程用 v-show 不卸载。不用动态 Teleport disabled，避免跨断点切换时挂载点失效。 -->
+            <!-- 右栏 = 片段/轨道设置（画面尺寸 / 项目设置 / 片头片尾）+ LLM 预设；
+                 块属性已按旧版口径放在视频预览左侧（EditorHost 内 #polish-props-dock），不再挤右栏。
+                 右栏 DOM 位置固定、不 Teleport；窄屏纯 CSS 抽屉（top:58px 让开 .crumbs）。 -->
             <div
               v-if="isDrawer && showAside"
               class="polish-drawer-mask"
@@ -177,35 +177,26 @@
               v-show="showAside"
               class="polish-aside"
               :class="{ 'is-drawer': isDrawer }"
-              aria-label="片段属性与设置"
+              aria-label="片段画面与 LLM 设置"
               :role="isDrawer ? 'dialog' : undefined"
               :aria-modal="isDrawer ? 'true' : undefined"
               :tabindex="isDrawer ? -1 : undefined"
             >
-              <div class="dock-head">
-                <span class="dock-cap">片段设置</span>
-                <button
-                  v-if="isDrawer"
-                  class="stage-collapse"
-                  type="button"
-                  aria-label="关闭属性面板"
-                  title="关闭"
-                  @click="closeDrawer"
-                >×</button>
-              </div>
               <div class="polish-dock">
                 <div class="dock-tabs">
-                  <button class="mini-btn" :class="{ selected: dockTab === 'props' }" @click="dockTab = 'props'">属性</button>
                   <button class="mini-btn" :class="{ selected: dockTab === 'settings' }" @click="dockTab = 'settings'">画面与轨道</button>
                   <button class="mini-btn" :class="{ selected: dockTab === 'llm' }" @click="dockTab = 'llm'">LLM 预设</button>
+                  <button
+                    v-if="isDrawer"
+                    class="stage-collapse"
+                    type="button"
+                    aria-label="关闭设置面板"
+                    title="关闭"
+                    @click="closeDrawer"
+                  >×</button>
                 </div>
 
-                <!-- 三个 pane 全部 v-show（不卸载）：#polish-props-dock 必须一直在 document 里 -->
-                <div v-show="dockTab === 'props'" class="dock-pane">
-                  <!-- ⚠️ 必须是空容器：TimelineEditor 用 Teleport 把块属性面板插到这里（propsTarget）。 -->
-                  <div id="polish-props-dock" class="props-dock-host"></div>
-                </div>
-
+                <!-- 两个 pane 全部 v-show（不卸载）：表单状态与滚动位置不丢 -->
                 <div v-show="dockTab === 'settings'" class="dock-pane">
                   <section class="card dock-card">
                     <PolishStageSettings
@@ -258,12 +249,11 @@
 
 <script setup>
 /**
- * 精修工作台（P1 布局）：
+ * 精修工作台布局：
  * - 顶部：紧凑片段操作条（翻页 + 标题 + 编辑/封面/导出 + 素材库）+ 横向片段条 `PolishRail`。
- * - 编辑模式：左主舞台（预览 + 通栏时间轴 `EditorHost`）+ 右 sticky 属性栏（336px）；
- *   ≤1200px 时属性栏变抽屉，选中时间轴块时自动切到「属性」并打开抽屉。
- * - 封面 / 导出模式：不渲染可见属性栏，封面设计器与导出页占满主区宽度。
- * - 属性 dock 容器：`#polish-props-dock` 空容器（TimelineEditor 的 Teleport 目标）。
+ * - 编辑模式：左主舞台（预览卡内 = 左 232px 块属性 + 右视频预览，下方通栏时间轴 `EditorHost`）
+ *   + 右 300px sticky 设置栏（画面与轨道 / LLM 预设）；≤1200px 右设置栏变窄抽屉（视频左侧块属性始终内联）。
+ * - 封面 / 导出模式：不显示属性/设置栏，封面设计器与导出页占满主区宽度。
  */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -291,7 +281,7 @@ const MODE_TABS = [
   { key: 'cover', label: '封面', route: 'stage-polish-cover' },
   { key: 'export', label: '导出与产物', route: 'stage-polish-export' }
 ]
-const dockTab = ref('props')
+const dockTab = ref('settings')
 const editorRef = ref(null)
 const assetDockRef = ref(null)
 const asideRef = ref(null)
@@ -363,14 +353,7 @@ watch(showAside, (open) => {
   if (el) el.style.overflowY = open ? 'hidden' : ''
 }, { flush: 'post' })
 
-// 选中时间轴块 → 切到「属性」页签；窄屏抽屉模式下自动把抽屉打开（修掉 1280 下点块无反馈）。
-watch(() => (editorStore.view.selectedIds || []).join(','), (sig) => {
-  if (!sig || mode.value !== 'edit') return
-  dockTab.value = 'props'
-  if (isDrawer.value) drawerOpen.value = true
-})
-
-/** 轨道名按钮：轨道专属面板已并入「画面与轨道」页签，切过去并清掉 laneOpen（否则会压住属性面板）。 */
+/** 轨道名按钮：切到右侧「画面与轨道」并清掉 laneOpen（否则 TimelinePropsPanel 不渲染左列块属性）。 */
 function onLaneOpenInHost() {
   dockTab.value = 'settings'
   onLaneOpen('')
@@ -436,7 +419,7 @@ onUnmounted(() => setCrumbTail(''))
 .mode-tabs .mini-btn { text-decoration: none; }
 
 .polish-body { min-width: 0; }
-.polish-body.with-aside { display: grid; grid-template-columns: minmax(0, 1fr) 336px; gap: 12px; align-items: start; }
+.polish-body.with-aside { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; align-items: start; }
 .polish-stage-col { min-width: 0; }
 
 .polish-aside { position: sticky; top: 70px; max-height: calc(100vh - 126px); overflow-y: auto;
@@ -445,17 +428,12 @@ onUnmounted(() => setCrumbTail(''))
   z-index: 55; background: var(--bg); border-left: 1px solid var(--line); border-radius: 0; padding: 10px 12px 20px;
   overflow-y: auto; box-shadow: var(--shadow-hover); }
 .polish-drawer-mask { position: fixed; inset: 58px 0 0 0; z-index: 50; background: var(--scrim); }
-.dock-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
-.dock-cap { font-size: 11px; letter-spacing: .06em; color: var(--ink-faint); }
-.stage-collapse { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px;
+.stage-collapse { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 26px; height: 26px;
   border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); color: var(--ink-dim); cursor: pointer; }
 
 .polish-dock { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.dock-tabs { display: flex; gap: 4px; }
-.dock-tabs .mini-btn { flex: 1 1 0; justify-content: center; padding: 4px 4px; font-size: 11.5px; }
+.dock-tabs { display: flex; align-items: center; gap: 4px; }
+.dock-tabs .mini-btn { flex: 1 1 0; justify-content: center; padding: 4px 4px; font-size: 12px; }
 .dock-pane { min-width: 0; }
 .dock-card { padding: 12px 14px; }
-.props-dock-host { min-width: 0; }
-/* 属性面板组件自带固定 232px 宽（贴纸选择器几何守卫依赖它不变）；在右侧栏里铺满列宽。 */
-.props-dock-host :deep(.props-panel) { width: 100%; max-width: 100%; }
 </style>

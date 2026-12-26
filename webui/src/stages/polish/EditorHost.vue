@@ -8,8 +8,15 @@
         <h2 class="m-0 card-h2"><Icon name="video" :size="16" /> 视频预览（preview 效果）</h2>
         <span class="muted small">字幕 · 贴纸 · 运镜 · 弹幕 · 音效</span>
       </div>
-      <div class="preview-stage">
-        <PolishPreview
+      <div class="preview-row">
+        <!-- 左：时间轴块的属性面板挂载点（与旧版 PolishView 一致：块属性在视频左侧、与轨道/预览同屏） -->
+        <div class="props-host">
+          <!-- ⚠️ 必须是空容器：TimelineEditor 用 Teleport 把块属性面板插到这里（props-target）。 -->
+          <div id="polish-props-dock" class="props-dock-host"></div>
+        </div>
+        <!-- 右：预览舞台 -->
+        <div class="preview-stage">
+          <PolishPreview
           ref="previewRef"
           :pid="pid"
           :dir="dir"
@@ -33,7 +40,8 @@
           @time="(t) => emit('time', t)"
           @playing="(v) => emit('playing', v)"
           @update:point="(p) => emit('point', p)"
-        />
+          />
+        </div>
       </div>
     </section>
 
@@ -108,8 +116,8 @@
  * 精修编辑模式 EditorHost（S3）：原样包住现有 PolishPreview + TimelineEditor。
  * - 不持有文档事实源：cfg/subtitles 等由 usePolishWorkbench 持有，经 props 传入。
  * - 不重挂 canvas：换片段只改 props.dir（两组件各自 watch(dir) 就地换），没有 key。
- * - 属性面板 Teleport 目标 = 新壳 dock 的空容器 #polish-props-dock（显式 props-target；
- *   不改 TimelineEditor 的默认值，旧 PolishView 仍用 #tl-props-host）。
+ * - 块属性面板在视频预览左侧（预览卡内 .preview-row 左列 .props-host），Teleport 目标 = 空容器
+ *   #polish-props-dock（显式 props-target；不改 TimelineEditor 默认值 '#tl-props-host'）。
  */
 import { ref } from 'vue'
 import Icon from '../../components/Icon.vue'
@@ -187,14 +195,28 @@ defineExpose({
 .editor-host { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .editor-preview-card { display: block; min-width: 0; }
 .preview-head { margin-bottom: 10px; }
-.preview-stage { min-width: 0; }
+/* 预览卡网格：第 1–2 行左列是块属性、右列是视频舞台 + 播放控制；第 3 行横跨两列放状态栏
+   （「近似预览 · 原因」与「DOM 近似 · …」整行全文不省略也能放下）。 */
+.preview-row { display: grid; grid-template-columns: 232px minmax(0, 1fr); column-gap: 12px; row-gap: 8px; align-items: start; min-width: 0; }
+/* 块属性列定宽 232px，与旧版一致：面板绝对定位撑满行高、内部滚动，长表单不会把预览/时间轴顶下去。 */
+.props-host { grid-column: 1; grid-row: 1 / 3; position: relative; align-self: stretch; width: 232px; min-width: 0; }
+.props-dock-host { width: 100%; min-width: 0; }
+.props-host :deep(.props-panel) { position: absolute; inset: 0; width: auto; max-width: 100%; }
+/* 让 PolishPreview 的 stage / controls / dhampir-bar 直接作为本网格的格子（根节点未被 JS 测量）。 */
+.preview-stage { display: contents; }
+.preview-stage :deep(.polish-preview) { display: contents; }
+.preview-stage :deep(.stage) { grid-column: 2; grid-row: 1; }
+.preview-stage :deep(.preview-controls) { grid-column: 2; grid-row: 2; margin-top: 0; flex-wrap: nowrap; gap: 6px; min-width: 0; }
+.preview-stage :deep(.preview-controls .mini-btn) { flex: none; }
+.preview-stage :deep(.preview-controls input[type="range"].flex-1) { flex: 1 1 30px; min-width: 24px; }
+.preview-stage :deep(.preview-controls .time-label) { flex: none; min-width: 0; font-size: 11px; white-space: nowrap; }
+.preview-stage :deep(.preview-controls .vol) { width: 40px; flex: none; }
+.preview-stage :deep(.dhampir-bar) { grid-column: 1 / -1; grid-row: 3; margin-top: 0; width: 100%; }
 .tl-card { min-width: 0; }
 .tl-view-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
-/* 预览控制行**允许换行**（旧 PolishView.vue:3549-3564 的同一条规则，搬家时丢了）：
-   一行放得下需要 ≈481px，240/320 壳在 1440 只剩 522px 主列 → 全屏按钮会被裁到卡片外、点不到。
-   判据：`.preview-controls.scrollWidth <= clientWidth` 且全屏按钮落在卡片内。 */
-.preview-stage :deep(.preview-controls) { flex-wrap: wrap; row-gap: 6px; }
-.preview-stage :deep(.preview-controls .time-label) {
-  min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+@media (max-width: 900px) {
+  .preview-row { grid-template-columns: minmax(0, 1fr); }
+  .props-host { grid-column: 1; grid-row: 4; width: 100%; height: 260px; }
+  .preview-stage :deep(.stage), .preview-stage :deep(.preview-controls), .preview-stage :deep(.dhampir-bar) { grid-column: 1; }
 }
 </style>

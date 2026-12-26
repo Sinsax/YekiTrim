@@ -113,25 +113,28 @@
       </div>
     </div>
 
-    <div v-if="dhampirMode || dhampirError" class="dhampir-bar">
-      <span class="muted small" :title="dhampirError ? DHAMPIR_FALLBACK_TIP : ''">
+    <div v-if="dhampirMode || dhampirError || (!dhampirMode && (overlayLegActive || domFrameEvalError))" class="dhampir-bar">
+      <span class="muted small db-msg" :title="dhampirError ? DHAMPIR_FALLBACK_TIP : ''">
         {{ dhampirError ? ('近似预览 · ' + dhampirError) : (dhampirStatus || 'Dhampir 预览') }}
         <!-- ⚠️ 兜底（DOM/GSAP）预览是**近似**：它是第二条渲染链路，默认出片走的是底座那条。
-             这一行就是"看到的和成片可能不一样"的告知 —— 收敛之后新效果只在底座那条腿上实现。
-             ⚠️ **别写成红色 `err`**：拿不到 WebGPU 是**环境限制**，不是页面出了故障
-             （2026-11-13 用户看到红字"不可用"以为坏了；真正常见的原因是 http 非 localhost）。 -->
+             ⚠️ **别写成红色 `err`**：拿不到 WebGPU 是**环境限制**，不是页面出了故障。 -->
       </span>
-      <!-- 底座版本与期望不一致时的**常驻**标注（热重载后也跟着更新）：行内一句、详情进 title。
-           没有它的话，v6 底座跑出来的画面看起来和 v7 一模一样 —— 差异只会在成片里出现。 -->
-      <span v-if="dhampirMode && dhampirVersionNote" class="muted small" :title="dhampirVersionTitle">
+      <span v-if="!dhampirMode && overlayLegActive" class="overlay-leg-note muted small db-msg" :title="OVERLAY_LEG_TIP">
+        DOM 近似 · 取 Dhampir overlay/layers（逐字/逐轨为近似）
+      </span>
+      <span v-if="!dhampirMode && domFrameEvalError" class="overlay-leg-note muted small db-msg" :title="domFrameEvalError">
+        DOM 近似 · Dhampir 求值器未就绪（继续用 engine.js 自算）
+      </span>
+      <!-- 底座版本与期望不一致时的**常驻**标注（热重载后也跟着更新）：行内一句、详情进 title。 -->
+      <span v-if="dhampirMode && dhampirVersionNote" class="muted small db-msg" :title="dhampirVersionTitle">
         · {{ dhampirVersionNote }}
       </span>
-      <span v-if="dhampirMode" class="muted small mono">
+      <span v-if="dhampirMode" class="muted small mono db-fps">
         {{ dhampirMeasuredFps }}/{{ dhampirFps }}fps · {{ dhampirLatencyMs }}ms · 丢 {{ dhampirDroppedShown }}
         <button class="mini-btn" style="padding:0 4px" @click="dhampirDetailOpen = !dhampirDetailOpen"
                 :title="dhampirDetailOpen ? '收起进阶读数' : '展开进阶读数（debug）'">{{ dhampirDetailOpen ? '▾' : '▸' }}</button>
       </span>
-      <span v-if="dhampirMode && dhampirDetailOpen" class="muted small mono" style="display:block">
+      <span v-if="dhampirMode && dhampirDetailOpen" class="muted small mono db-fps">
         #{{ dhampirFrame }} · prep {{ dhampirPrepMs }}ms / draw {{ dhampirDrawMs }}ms · {{ dhampirAdvanced }}
         <template v-if="dhampirSlowSeeks">· 慢 seek {{ dhampirSlowSeeks }}</template>
         <template v-if="dhampirSourceMode">· {{ dhampirSourceMode }}</template>
@@ -156,12 +159,6 @@
         Dhampir
       </button>
       <button class="mini-btn" @click="fullscreen" title="全屏"><Icon name="maximize" :size="13" /></button>
-    </div>
-    <div v-if="!dhampirMode && overlayLegActive" class="overlay-leg-note muted small" :title="OVERLAY_LEG_TIP">
-      DOM 近似 · 取 Dhampir overlay/layers（逐字/逐轨为近似）
-    </div>
-    <div v-if="!dhampirMode && domFrameEvalError" class="overlay-leg-note muted small" :title="domFrameEvalError">
-      DOM 近似 · Dhampir 求值器未就绪（继续用 engine.js 自算）
     </div>
   </div>
 </template>
@@ -4558,8 +4555,10 @@ function pause() {
 @keyframes dl-spin { to { transform: rotate(360deg); } }
 
 .dhampir-bar {
-  display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 14px; margin-top: 8px; flex-wrap: nowrap; min-height: 22px; min-width: 0;
 }
+.dhampir-bar .db-msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+.dhampir-bar .db-fps { flex: none; white-space: nowrap; }
 
 .polish-preview { width:100%; }
 
@@ -4713,6 +4712,6 @@ button:disabled { opacity:.45; cursor:not-allowed; }
 .ov-cap { position:absolute; white-space:nowrap; text-align:center; font-weight:700; line-height:1.5;
           font-synthesis:none; paint-order:stroke fill; font-family:inherit; }
 .ov-cap .hl { color:var(--hl-color, #f56b41); }
-.overlay-leg-note { margin-top:4px; }
+.overlay-leg-note { margin-top: 0; }
 
 </style>

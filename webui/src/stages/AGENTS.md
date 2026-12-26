@@ -21,12 +21,14 @@
 - `ManualSlice.vue`：手动切片**单弹窗**（`AppModal` 根，`defineExpose({ openAdd, togglePlay })`）；高级事件字段折叠在内部 `<details class="ms-extra">`；重叠提示、入出点标记、一键合成判据保留。
 
 ### polish（`stage-polish` `/p/:pid/polish`、`stage-polish-edit` `/p/:pid/polish/:clip`、`stage-polish-cover` `.../cover`、`stage-polish-export` `.../export`）
-- `PolishWorkbench.vue`：紧凑 `.polish-bar`（上一个/下一个 + 标题只出现一次 + `编辑/封面/导出与产物` 页签 + 窄屏 `属性 / 设置` 按钮 + `素材库` 按钮）；**横向 `PolishRail` 片段条在三个模式常显**。
-- 布局：`.polish-body`（`.with-aside` 时 `grid-template-columns: minmax(0, 1fr) 336px`）里左列 `v-show` 切 `EditorHost` / `PolishCoverMode` / `PolishExportMode`（不卸载），右 `<aside id="polish-aside-panel">` 只在编辑态显示。
-  - **右栏 DOM 位置固定，不用 Teleport**：宽屏 `position: sticky`，≤1200px（`NARROW_Q`）用纯 CSS `.polish-aside.is-drawer`（`position: fixed; top: 58px` + 遮罩，`useOverlay` 焦点/Esc/滚动锁），选中块自动 `dockTab='props'` 并在窄屏开抽屉；「在宿主中编辑轨道」切 `settings` 页签并清 `laneOpen`（`TimelinePropsPanel` 在 `laneOpen` 非空时不渲染属性面板）。
-  - dock 三页签 `props`（属性）/ `settings`（画面与轨道）/ `llm`（LLM 预设）一律 `v-show`，`#polish-props-dock` 空容器常驻；`<PolishRail/>` 标签名与行状态文案由 `check-layout-invariants` 锁死。
+- `PolishWorkbench.vue`：紧凑 `.polish-bar`（翻页 + 标题只出现一次 + `编辑/封面/导出与产物` 页签 + 窄屏 `画面 / LLM` 按钮 + `素材库` 按钮）；**横向 `PolishRail` 片段条在三个模式常显**。
+- 布局：`.polish-body`（`.with-aside` 时 `minmax(0, 1fr) 300px`）里左列 `v-show` 切 `EditorHost` / `PolishCoverMode` / `PolishExportMode`（不卸载），右 `<aside id="polish-aside-panel">` 只在编辑态显示，放两页签 `settings`（画面与轨道）/ `llm`（LLM 预设，均 `v-show`），**默认 `dockTab='settings'`**。
+  - **块属性在视频左侧**：`EditorHost.vue` 预览卡内 `.preview-row` 左列 `.props-host` 放 `<div id="polish-props-dock" class="props-dock-host"></div>`（空容器，宽 232px、面板绝对定位撑满行高内部滚），右列 `.preview-stage` 放 `PolishPreview`；下方通栏时间轴。用户口径：「精修的块属性还是放在视频的左侧和以前一样」。
+  - **右栏 DOM 位置固定、不 Teleport**：宽屏 `position: sticky`，≤1200px（`NARROW_Q`）纯 CSS 抽屉（`position: fixed; top: 58px` + 遮罩，`useOverlay`），点顶栏「画面 / LLM」或轨道名打开，**点选块不弹抽屉**（属性已在左侧）；轨道名点击清 `laneOpen`（非空会压住 `TimelinePropsPanel`）。
+  - `PolishPreview.vue` 的 `.dhampir-bar` 合并「近似预览 · 原因」与「DOM 近似 · …」两条状态为**同一行**（`nowrap`，溢出省略、全文在 `title`），控制条下方不再单挂 `.overlay-leg-note`。
+  - `<PolishRail/>` 标签名与行状态文案由 `check-layout-invariants` 锁死；上述布局由 `check-polish-geometry.mjs` 实机几何断言守住。
 - `PolishRail.vue`：横向可滚片段条（`overflow-x: auto`），当前片段自动滚入视野；每行状态 chip 文案用 `r.state` / `r.chip` 原判定。
-- `EditorHost.vue`：原样包 `PolishPreview` + `TimelineEditor`；文档层实验编辑器由 `localStorage['yekitrim.experimental.docEditor'] === '1'` 开启（默认关，`.tl-view-tabs` 整行 `v-if` 不渲染），透传 `rawCommandEnabled` 给 `DhampirLayerTimeline`（该文件禁碰 localStorage）；不挂 `:key` / `previewKey`（`check-dhampir-wiring` 锁）。
+- `EditorHost.vue`：包 `.preview-row`（左 `#polish-props-dock` + 右 `PolishPreview`）+ `TimelineEditor`；文档层实验编辑器由 `localStorage['yekitrim.experimental.docEditor'] === '1'` 开启（默认关，`.tl-view-tabs` 整行 `v-if` 不渲染），透传 `rawCommandEnabled` 给 `DhampirLayerTimeline`（该文件禁碰 localStorage）；不挂 `:key` / `previewKey`（`check-dhampir-wiring` 锁）。
 - `AssetDock.vue`：纯 `AppModal` 包 `AssetLibrary`（不再有外层卡片壳，也不常驻右栏），`expose open(kind)` 由顶栏「素材库」或预览工具栏触发。
 - 其余：`AssetLibrary.vue`（素材库 4 页签）、`PolishCoverMode` / `PolishExportMode` / `PolishLlmPreset` / `PolishStageSettings` 各职责不变；`usePolishWorkbench.js` 管理加载与路由参数。
 
