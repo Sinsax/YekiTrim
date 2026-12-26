@@ -28,7 +28,7 @@ Vue3 工作台的全部前端：壳 + 面包屑、hash 路由、首页 `#/workbe
   纪律（**填充模式必须 `backwards`**、`--mx/--my` 逐卡声明、组件不写颜色字面量）见
   `src/styles/AGENTS.md`「v9 质感层」。
 - 页面级只做两件事：根节点挂 `stagger`、原地换内容处挂 `pane-in`。
-  ⚠️ **精修页（`PolishView`）两个都别加** —— 它有 `position:fixed` 的后代
+  ⚠️ **精修工作台页（`stages/polish/PolishWorkbench.vue`）两个都别加** —— 它有 `position:fixed` 的后代
   （`.page-anchors` / `.fx-menu`），父级带 transform 的那 0.4 秒它们会错位。
 
 ## 边界
@@ -109,7 +109,7 @@ Vue3 工作台的全部前端：壳 + 面包屑、hash 路由、首页 `#/workbe
 **设置页**
 - **3 个子页**（`llm`/`integrations`/`system`）：标签/路由同源于 `SETTINGS_SECTIONS`；旧
   `account`/`monitor` 已并入 `system`（redirect）。阶段参数（转写 / 检测 / 剪切）不在全局设置里 ——
-  各自在对应阶段 dock（`stages/prepare/PrepareStageSettings.vue` / `stages/slices/SliceDock.vue`）。
+  在预处理 dock（`PrepareStageSettings.vue`）或切片「剪出设置」弹窗（`SliceDock.vue`）。
 - ⚠ `/settings` redirect 到第一项（现在是 `llm`）；`meta.admin` 与高亮挂在每条子路由上，别写回 `route.name === 'settings'`。
   三块内容同一个 `SettingsView.vue`（`v-if` 切），`LogConsole` 只在 `system` 挂。
 - ⚠️ `LLM 配置`页分成**两页**（2026-11-27 第八版：**导航在左侧二级**，不是页内 tab）：

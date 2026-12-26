@@ -217,11 +217,11 @@
       "surface": "slices",
       "label": "手动切片（入点/出点/多段）",
       "files": [
-        "webui/src/stages/slices/ManualSlice.vue"
+        "webui/src/stages/slices/SliceMain.vue"
       ],
       "anchor": "data-cap=\"prepare.manual-slice\"",
-      "advancedOnly": true,
-      "firstScreen": false
+      "advancedOnly": false,
+      "firstScreen": true
     },
     {
       "id": "prepare.redetect",
@@ -280,18 +280,6 @@
         "webui/src/stages/slices/SliceMain.vue"
       ],
       "anchor": "data-cap=\"slices.redetect\"",
-      "advancedOnly": true,
-      "firstScreen": false
-    },
-    {
-      "id": "slices.add-clip",
-      "phase": "P1",
-      "surface": "slices",
-      "label": "添加片段",
-      "files": [
-        "webui/src/stages/slices/SliceMain.vue"
-      ],
-      "anchor": "data-cap=\"slices.add-clip\"",
       "advancedOnly": true,
       "firstScreen": false
     },
@@ -477,6 +465,12 @@
     }
   ],
   "retired": [
+    {
+      "id": "slices.add-clip",
+      "date": "2026-12-26",
+      "reason": "P1 合并手动加片段入口：原先顶栏「更多 → 添加片段」开简易弹窗、卡片墙末尾又挂 ManualSlice 面板，三处并存；现统一为顶栏可见的「手动切片」按钮（prepare.manual-slice）打开多段弹窗",
+      "replacedBy": "prepare.manual-slice"
+    },
     {
       "id": "settings.config",
       "date": "2026-12-25",

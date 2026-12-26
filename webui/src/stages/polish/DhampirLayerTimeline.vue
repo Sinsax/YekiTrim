@@ -204,14 +204,12 @@ import DhampirLayerInspector from './DhampirLayerInspector.vue'
 /** N4 默认键位（chord → commandId + args）。同 chord 同 scope 冲突 → 模块加载即抛错。 */
 const KEYMAP = compileKeymap(DEFAULT_KEYMAP)
 
-// 裸命令 JSON 执行框只给显式开启开发者开关的调试会话使用。
-const rawCommandEnabled = (() => {
-  try { return localStorage.getItem('yekitrim.experimental.rawCommand') === '1' } catch { return false }
-})()
 
 const props = defineProps({
   dir: { type: String, default: '' },
   active: { type: Boolean, default: false },
+  /** 裸命令 JSON 执行框开关（由外层显式传入，纯 view 组件自己不做持久化读取）。 */
+  rawCommandEnabled: { type: Boolean, default: false },
   /** () => string | object | null；由 EditorHost 透传 PolishPreview.projectDoc()。 */
   getDoc: { type: Function, default: null },
   /** usePolishWorkbench 的同一 editorCommands 客户端（dispatch / undo / redo / state / specs）。 */

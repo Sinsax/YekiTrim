@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// 切片工作台几何断言（review H1/H2，2026-12-25）。
+// 切片工作台几何断言（P1 布局，2026-12-26 改写；前身：S2 review H1/H2）。
 //
 // 守什么（CDP 真量 getBoundingClientRect / computed style，不是静态 grep）：
-//   ① 1440×900：`.grid.cols-3` 列数 ≥ 2（三栏壳下卡片墙不能被挤成单列）
-//   ② 1440×900：rail 240 / dock 320 / taskbar 36 都 > 0；无横向溢出
-//   ③ 1440×900：`.main` 滚到卡片墙中部后 `.stage-dock` 仍在视口内（sticky 生效）
-//   ④ 1024×768：卡片墙列数 ≥ 2；dock 是抽屉（默认收起）且 FAB 能打开它
-//   ⑤ 全程 0 未捕获异常 / 0 console error
+//   ① 1440×900：主列宽 ≥ 1000px（不再被 240+320 三栏壳压成 ~522px），卡片墙 ≥ 3 列
+//   ② 1440×900：顶栏「手动切片」入口首屏可见、只有一个手动加片段入口；切到列表中段没有常驻底部大表单
+//   ③ 1440×900：「手动切片」弹窗能打开（内部播放器/段列表宽度 > 0）且可关闭；「剪出设置」弹窗能打开
+//   ④ 1366×768：卡片墙 ≥ 3 列、主列宽 ≥ 950px；1024×768：卡片墙 ≥ 2 列；全程无横向溢出、0 异常
+//   ⑤ taskbar 高 36px（吸底）
 //
 // 怎么跑：node webui/scripts/check-slice-geometry.mjs
-// 缺样本：没 Chrome 或 127.0.0.1:26320 没服务 → 打印 SKIP 并 exit 0（同 check-polish-page-loads）。
+// 缺样本：没 Chrome（可用 DHAMPIR_CHROME=<chrome 路径>）或 127.0.0.1:26320 没服务 → 打印 SKIP 并 exit 0。
 // 自证：--self-test 把 grid-template-columns 强制成 1 列，列数探针必须读到 1（判据非空转）。
 
 import { spawn } from 'node:child_process'
@@ -104,7 +104,7 @@ const send = (method, params = {}) => new Promise((r) => {
   ws.send(JSON.stringify({ id: i, method, params }))
 })
 const ev = async (expr) => (await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })).result?.result?.value
-async function waitFor(expr, ms = 20000) {
+async function waitFor(expr, ms = 15000) {
   const t0 = Date.now()
   while (Date.now() - t0 < ms) { if (await ev(expr)) return true; await sleep(250) }
   return false
@@ -119,24 +119,22 @@ await sleep(1500)
 
 const MEASURE = `(() => {
   const grid = document.querySelector('.grid.cols-3')
-  const dock = document.querySelector('.stage-dock')
-  const rail = document.querySelector('.stage-rail')
   const taskbar = document.querySelector('.stage-taskbar')
   const main = document.querySelector('.slice-main')
   const scroller = document.querySelector('.main')
+  const manualBtn = document.querySelector('[data-cap="prepare.manual-slice"]')
   const r = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height), bottom: Math.round(b.bottom) } }
   const cols = grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length : 0
   return {
     innerWidth, innerHeight,
     cols, gridCols: grid ? getComputedStyle(grid).gridTemplateColumns : '',
-    grid: r(grid), dock: r(dock), rail: r(rail), taskbar: r(taskbar), main: r(main),
-    dockDisplay: dock ? getComputedStyle(dock).display : '',
-    dockPosition: dock ? getComputedStyle(dock).position : '',
-    narrow: !!document.querySelector('.stage-wb.is-narrow'),
-    fab: !!document.querySelector('.stage-dock-fab'),
-    scrollTop: scroller ? Math.round(scroller.scrollTop) : -1,
-    scrollHeight: scroller ? scroller.scrollHeight : -1,
-    clientHeight: scroller ? scroller.clientHeight : -1,
+    grid: r(grid), taskbar: r(taskbar), main: r(main),
+    mainW: main ? Math.round(main.getBoundingClientRect().width) : 0,
+    manualBtn: r(manualBtn),
+    manualAnchors: document.querySelectorAll('[data-cap="prepare.manual-slice"]').length,
+    legacyAddAnchors: document.querySelectorAll('[data-cap="slices.add-clip"]').length,
+    legacyInlineDetails: !!document.querySelector('.manual-card'),
+    rail: !!document.querySelector('.stage-rail'),
     scrollWidth: scroller ? scroller.scrollWidth : -1,
   }
 })()`
@@ -146,34 +144,46 @@ if (!mounted) problems.push('切片页没挂起来（等 30s 没等到 .slice-ma
 const m1440 = await ev(MEASURE)
 console.log('1440×900:', JSON.stringify(m1440))
 if (m1440) {
-  if (!(m1440.cols >= 2)) problems.push('1440 卡片墙列数 = ' + m1440.cols + '（要求 ≥2；grid=' + m1440.gridCols + '）')
-  if (!(m1440.rail && m1440.rail.w >= 200)) problems.push('1440 rail 宽 ' + (m1440.rail?.w) + '（要求 ~240）')
-  if (!(m1440.dock && m1440.dock.w >= 300)) problems.push('1440 dock 宽 ' + (m1440.dock?.w) + '（要求 ~320）')
+  if (!(m1440.mainW >= 1000)) problems.push('1440 切片主列宽 ' + m1440.mainW + '（要求 ≥1000，不应再被左右栏挤压）')
+  if (!(m1440.cols >= 3)) problems.push('1440 卡片墙列数 = ' + m1440.cols + '（要求 ≥3；grid=' + m1440.gridCols + '）')
+  if (m1440.rail) problems.push('1440 仍存在旧 .stage-rail（切片左池应已撤掉）')
   if (!(m1440.taskbar && m1440.taskbar.h === 36)) problems.push('taskbar 高 ' + (m1440.taskbar?.h) + '（要求 36）')
-  if (m1440.scrollWidth > m1440.innerWidth + 1) problems.push('1440 有横向溢出：scrollWidth=' + m1440.scrollWidth + ' innerWidth=' + m1440.innerWidth)
+  if (!m1440.manualBtn || !(m1440.manualBtn.w > 0 && m1440.manualBtn.y >= 50 && m1440.manualBtn.bottom <= m1440.innerHeight)) {
+    problems.push('「手动切片」按钮不在首屏可见：' + JSON.stringify(m1440.manualBtn))
+  }
+  if (m1440.manualAnchors !== 1 || m1440.legacyAddAnchors !== 0 || m1440.legacyInlineDetails) {
+    problems.push('手动加片段入口未收敛：manualAnchors=' + m1440.manualAnchors + ' legacyAdd=' + m1440.legacyAddAnchors + ' inlineDetails=' + m1440.legacyInlineDetails)
+  }
+  if (m1440.scrollWidth > m1440.innerWidth + 1) problems.push('1440 有横向溢出：scrollWidth=' + m1440.scrollWidth)
 }
 
-// H2：滚到卡片墙中部，dock 仍要在视口里（sticky）。
-const maxScroll = Math.max(0, (m1440?.scrollHeight || 0) - (m1440?.clientHeight || 0))
-const targetScroll = Math.min(1500, maxScroll)
-if (targetScroll >= 200) {
-  await ev(`(() => { const s = document.querySelector('.main'); s.scrollTop = ${targetScroll}; return s.scrollTop })()`)
-  await sleep(600)
-  const mScroll = await ev(MEASURE)
-  console.log('1440 滚动 ' + targetScroll + 'px 后:', JSON.stringify({ dock: mScroll?.dock, dockPosition: mScroll?.dockPosition, scrollTop: mScroll?.scrollTop }))
-  if (!mScroll) problems.push('滚动后量不到几何')
-  else {
-    if (mScroll.dockPosition !== 'sticky') problems.push('滚动后 .stage-dock position=' + mScroll.dockPosition + '（要求 sticky）')
-    if (!(mScroll.dock && mScroll.dock.y >= 0 && mScroll.dock.y < mScroll.innerHeight && mScroll.dock.bottom > 0)) {
-      problems.push('滚动后 dock 不在视口内：' + JSON.stringify(mScroll.dock))
-    }
-  }
-} else {
-  console.log('· SKIP：卡片墙不够长（maxScroll=' + maxScroll + '），无法验证滚动后 dock 可见性')
+// 「手动切片」弹窗能开能关，内部几何 > 0
+const openedManual = await ev("(() => { const b = document.querySelector('[data-cap=\"prepare.manual-slice\"]'); if (!b) return false; b.click(); return true })()")
+if (!openedManual) problems.push('找不到「手动切片」按钮可点击')
+else {
+  await waitFor("!!document.querySelector('.modal .manual-body')", 5000)
+  await sleep(400)
+  const mm = await ev(`(() => {
+    const body = document.querySelector('.modal .manual-body')
+    if (!body) return null
+    const b = body.getBoundingClientRect()
+    return { w: Math.round(b.width), h: Math.round(b.height), modals: document.querySelectorAll('.modal-backdrop').length }
+  })()`)
+  console.log('手动切片弹窗:', JSON.stringify(mm))
+  if (!mm || mm.w < 300 || mm.h < 100 || mm.modals !== 1) problems.push('手动切片弹窗尺寸/层级异常：' + JSON.stringify(mm))
+  await ev("(() => { document.querySelector('.modal .modal-x')?.click(); return true })()")
+  await sleep(300)
+  if (await ev("!!document.querySelector('.modal .manual-body')")) problems.push('手动切片弹窗点 × 没关掉')
 }
+
+// 「剪出设置」弹窗能开（里面有 slices.settings）
+await ev("(() => { const b = Array.from(document.querySelectorAll('.slices-bar button')).find(x => x.textContent.trim() === '剪出设置'); if (b) b.click(); return true })()")
+await waitFor("!!document.querySelector('[data-cap=\"slices.settings\"]')", 5000)
+if (!(await ev("!!document.querySelector('[data-cap=\"slices.settings\"]')"))) problems.push('点「剪出设置」没弹出剪出设置表单')
+await ev("(() => { document.querySelector('.modal-backdrop .modal-x')?.click(); return true })()")
+await sleep(300)
 
 if (SELF_TEST) {
-  // 变异自证：把网格强制成 1 列，列数探针必须读到 1（否则探针空转）。
   await ev("(() => { const g = document.querySelector('.grid.cols-3'); if (g) g.style.gridTemplateColumns = '1fr'; return true })()")
   await sleep(200)
   const bad = await ev(MEASURE)
@@ -183,30 +193,24 @@ if (SELF_TEST) {
   await ev("(() => { const g = document.querySelector('.grid.cols-3'); if (g) g.style.gridTemplateColumns = ''; return true })()")
 }
 
-// 1024×768：窄屏（≤1320）dock 抽屉默认收起、rail 自动收到 48；卡片墙仍要 ≥2 列。
-await send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false })
-await waitFor("!!document.querySelector('.stage-wb.is-narrow')", 5000)
+await send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
 await sleep(800)
 await ev("(() => { const s = document.querySelector('.main'); if (s) s.scrollTop = 0; return true })()")
-await sleep(300)
-const m1024 = await ev(MEASURE)
-console.log('1024×768:', JSON.stringify(m1024))
-if (m1024) {
-  if (!(m1024.cols >= 2)) problems.push('1024 卡片墙列数 = ' + m1024.cols + '（要求 ≥2；grid=' + m1024.gridCols + '）')
-  if (!m1024.narrow) problems.push('1024 没进 is-narrow（断点 1320 失效）')
-  if (m1024.dockDisplay !== 'none') problems.push('1024 dock 应默认收起（display none），实际 ' + m1024.dockDisplay)
-  if (!m1024.fab) problems.push('1024 没有「阶段设置」FAB')
-  if (m1024.scrollWidth > m1024.innerWidth + 1) problems.push('1024 有横向溢出：scrollWidth=' + m1024.scrollWidth + ' innerWidth=' + m1024.innerWidth)
+const m1366 = await ev(MEASURE)
+console.log('1366×768:', JSON.stringify({ cols: m1366?.cols, mainW: m1366?.mainW, scrollWidth: m1366?.scrollWidth }))
+if (m1366) {
+  if (!(m1366.cols >= 3)) problems.push('1366 卡片墙列数 = ' + m1366.cols + '（要求 ≥3）')
+  if (!(m1366.mainW >= 950)) problems.push('1366 切片主列宽 = ' + m1366.mainW + '（要求 ≥950）')
+  if (m1366.scrollWidth > m1366.innerWidth + 1) problems.push('1366 有横向溢出：' + m1366.scrollWidth)
 }
 
-// 1024 抽屉能打开（点 FAB）且宽度/位置合理。
-const opened = await ev("(() => { const b = document.querySelector('.stage-dock-fab'); if (!b) return false; b.click(); return true })()")
-if (opened) {
-  await sleep(500)
-  const drawer = await ev(`(() => { const d = document.querySelector('.stage-dock.is-drawer'); if (!d) return null; const b = d.getBoundingClientRect(); return { display: getComputedStyle(d).display, pos: getComputedStyle(d).position, x: Math.round(b.x), w: Math.round(b.width), h: Math.round(b.height), inBody: d.parentElement === document.body } })()`)
-  console.log('1024 抽屉:', JSON.stringify(drawer))
-  if (!drawer || drawer.display === 'none' || drawer.w < 200 || drawer.h < 200) problems.push('1024 抽屉没打开：' + JSON.stringify(drawer))
-  if (drawer && !drawer.inBody) problems.push('1024 抽屉没 Teleport 到 body（会被 .crumbs 压住）')
+await send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false })
+await sleep(800)
+const m1024 = await ev(MEASURE)
+console.log('1024×768:', JSON.stringify({ cols: m1024?.cols, mainW: m1024?.mainW, scrollWidth: m1024?.scrollWidth }))
+if (m1024) {
+  if (!(m1024.cols >= 2)) problems.push('1024 卡片墙列数 = ' + m1024.cols + '（要求 ≥2）')
+  if (m1024.scrollWidth > m1024.innerWidth + 1) problems.push('1024 有横向溢出：' + m1024.scrollWidth)
 }
 
 for (const e of exceptions.slice(0, 5)) problems.push('未捕获异常：' + e)
@@ -220,7 +224,7 @@ if (problems.length > 0) {
   for (const p of problems) console.error('  - ' + p)
   process.exitCode = 1
 } else {
-  console.log('✓ 切片工作台几何断言全过：1440 列数≥2、dock sticky 可见、1024 列数≥2 / 抽屉可开')
+  console.log('✓ 切片工作台几何断言全过：1440/1366 主列宽与 ≥3 列、单一手动切片入口与弹窗、1024 ≥2 列、无横向溢出')
 }
 chrome.kill()
 ws.close()

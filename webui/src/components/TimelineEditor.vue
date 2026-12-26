@@ -1285,6 +1285,10 @@ const edlHeadLeft = computed(() => {
 })
 /** 选中的那一段（EDL 块）—— 属性面板的一支；与 `selected` 互斥。 */
 const edlSelected = ref(-1)
+// 成片段（EDL）块选中不进 `selected`，单独同步一份，父级据此把右栏切到「属性」（须在 ref 声明后注册，避免 TDZ）。
+watch(edlSelected, (i) => {
+  if (i >= 0) props.editorStore?.setSelectedIds(['edl:' + i])
+})
 const edlSelBlock = computed(() => (edlSelected.value >= 0 ? edlTrackBlocks.value[edlSelected.value] || null : null))
 const edlTotalSecs = computed(() => {
   const r = edlTrackBlocks.value.filter((b) => !b.invalid)

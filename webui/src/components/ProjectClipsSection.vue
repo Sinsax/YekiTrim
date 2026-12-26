@@ -249,25 +249,6 @@
       <div v-for="i in 3" v-show="loading" :key="'sk' + i" class="skeleton"></div>
     </div>
 
-    <AppModal :show="showAdd" title="添加片段" @close="showAdd = false">
-      <label>标题（仅人工查看，不影响文件名）</label>
-      <input v-model="newLabel" placeholder="片段标题">
-      <div class="row mt-8">
-        <div class="flex-1"><label>开始时间（秒）</label><input v-model.number="newStart" type="number" step="0.1" min="0"></div>
-        <div class="flex-1"><label>结束时间（秒）</label><input v-model.number="newEnd" type="number" step="0.1" min="0"></div>
-        <div class="flex-1"><label>时长（秒）</label><input :value="newDuration" type="number" readonly></div>
-      </div>
-      <label class="mt-8">类型</label>
-      <select v-model="newType">
-        <option v-for="t in types" :key="t" :value="t">{{ typeZh[t] || t }}</option>
-      </select>
-      <label class="mt-8">详情（可选）</label>
-      <textarea v-model="newSummary" rows="3" placeholder="给片段写点备注，留空也行"></textarea>
-      <template #footer>
-        <button class="btn btn-primary" @click="addClip" :disabled="!canAddClip">保存</button>
-        <button class="btn" @click="showAdd = false">取消</button>
-      </template>
-    </AppModal>
 
     <AppModal :show="!!editing" title="编辑事件" @close="editing = null">
       <label>标题</label>
@@ -471,7 +452,6 @@ const deletingDirs = ref(new Set())
 const polishOpening = ref('')
 /** 等 init 任务期间开着的 watchJob 订阅，组件卸载时统一关掉（与首页 `HomeClipsOverview` 同款） */
 const jobClosers = []
-const showAdd = ref(false)
 const playing = ref(null)
 // 出片回传（biliLive-tools）：配置存在时才显示发布按钮
 const publishConfigured = ref(false)
@@ -486,11 +466,6 @@ const loopRange = ref(false)
 const clampBusy = ref(false)
 /** 到出点后的判定余量（timeupdate ≈4Hz，留一点免得正好卡在边界来回写） */
 const RANGE_EPS = 0.05
-const newLabel = ref('')
-const newStart = ref(0)
-const newEnd = ref(10)
-const newType = ref('other')
-const newSummary = ref('')
 const editing = ref(null)
 const editLabel = ref('')
 const editStart = ref(0)
@@ -501,11 +476,6 @@ const types = EVENT_TYPES
 const typeZh = TYPE_ZH
 const fmt = fmtClock
 
-const newDuration = computed(() => Math.max(0, Math.round((newEnd.value - newStart.value) * 10) / 10))
-const canAddClip = computed(() => {
-  // 标题是唯一必填（纯人工查看的元数据）；详情可选 —— 与预处理页的切片表单一致
-  return !!(newLabel.value.trim() && newEnd.value > newStart.value)
-})
 
 // ── 排序切换：热度 / 开始时间 / 弹幕量 / 字幕量 ──────────────────
 // 「热度」是**数值**（0~1 的 popularity：弹幕峰值 0.6 + 均值 0.4 + 字幕密度，
@@ -1662,34 +1632,8 @@ function sameDir(a, b) {
   return norm(a) === norm(b)
 }
 
-async function addClip() {
-  if (!newLabel.value) { toast('请填写标题'); return }
-  if (newEnd.value <= newStart.value) { toast('结束必须大于开始'); return }
-  try {
-    const created = await projectData.createEvent(props.project.id, {
-      label: newLabel.value,
-      start_sec: newStart.value,
-      end_sec: newEnd.value,
-      event_type: newType.value,
-      summary: newSummary.value
-    })
-    const rank = created && created.event && created.event.rank
-    if (rank) await projectData.cutOne(props.project.id, rank)
-    showAdd.value = false
-    toast('片段已创建，正在剪切')
-    load()
-  } catch (e) { toast(e.message, 'err') } finally {
-    // 新事件可能已经落盘（剪切那一步失败也拦不住它），父页面得重新取数才看得见
-    emit('changed')
-  }
-}
-
-function openAdd() {
-  showAdd.value = true
-}
-
 // `cutAll` 给父级操作条的「一键全切」用（抽屉没了，批量动作提到页面操作条）
-defineExpose({ redetect, openAdd, cutAll })
+defineExpose({ redetect, cutAll })
 
 watch(() => props.projectData, load, { immediate: true })
 watch(() => props.project?.id, load)
@@ -1721,13 +1665,11 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.sort-bar { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
-.sort-bar .sort-count { margin-left:auto; }
-/* 切片工作台是三栏壳（240 rail + 主列 + 320 dock）—— 1440 视口主列只剩 ~520px。
-   `.cols-3` 的 minmax(250px) 会把卡片墙塌成单列（review H1：实测 506px → 1 列）。
-   这里把下限降到 200px：1440 → 2 列（每卡 ~255px），1024 → 2 列（213px），1920 → 4 列。
-   ⚠️ 用 :not(.wall-list) 避开列表档（它必须 1fr 单列）；别改回 250。 */
-.grid.cols-3:not(.wall-list) { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.sort-bar { display:flex; align-items:center; justify-content:flex-start; gap:6px 8px; flex-wrap:wrap; margin-bottom:10px; padding:8px 12px; background:var(--card); border:1px solid var(--line-soft); border-radius:var(--r-md); }
+.sort-bar .sort-count { margin-left:0; font-size:12px; }
+/* P1：切片页撤掉左 rail 后回到全宽主区（1440 下内宽约 1116px → 4 列，1366 下 ~1042px → 4 列）。
+   ⚠️ 用 :not(.wall-list) 避开列表档（它必须 1fr 单列）。 */
+.grid.cols-3:not(.wall-list) { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 /* 删除（破坏性）推到卡片右下角，离「精修」远一点，别误点 */
 /* ── 列表档（用户 2026-11-24 定稿：卡片 = 带缩略图的卡片墙，列表 = 一行一个片段）────────────────
    一行一个片段：左缩略图 / 中标题+标签+区间+时间热度+摘要 / 右动作。

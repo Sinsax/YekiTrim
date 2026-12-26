@@ -15,13 +15,12 @@
       description="先在「预处理」页查找事件，再回来剪片段"
       primary="去预处理"
       :primary-to="{ name: 'stage-prepare', params: { pid } }"
-      secondary="手动添加"
+      secondary="手动切片"
       @secondary="openManualAdd"
     />
 
     <template v-else>
-      <!-- 顶操作条：一个主行动 + 一个「⋯ 更多」。
-           ⚠️ slices.redetect / slices.add-clip 是高级项，必须留在 details 里。 -->
+      <!-- 顶操作条：主行动 + 手动切片 + 剪出设置 / 更多（重新检测链接保留在 <details> 内）。 -->
       <div class="row slices-bar">
         <button
           v-if="uncutCount > 0"
@@ -30,8 +29,17 @@
           :title="`把 ${uncutCount} 个还没剪出来的事件一次剪成片段`"
           @click="clipsRef?.cutAll()"
         >一键剪出全部（{{ uncutCount }}）</button>
+        <button
+          type="button"
+          class="btn"
+          data-cap="prepare.manual-slice"
+          title="自己标入点/出点，可多段合成一条片段"
+          @click="openManualAdd"
+        >手动切片</button>
+        <span class="slices-bar-spacer"></span>
+        <button type="button" class="mini-btn" title="输出目录与覆盖设置" @click="emit('open-cutting')">剪出设置</button>
         <details ref="moreRef" class="more-menu" @keydown.esc="closeMore">
-          <summary class="mini-btn" title="更多片段操作">⋯ 更多</summary>
+          <summary class="mini-btn" title="更多片段操作">更多</summary>
           <div class="more-pop">
             <router-link
               class="mini-btn"
@@ -40,12 +48,6 @@
               title="重新检测属于预处理阶段：到预处理页重跑事件检测"
               @click="closeMore()"
             >去预处理重新检测</router-link>
-            <button
-              class="mini-btn"
-              data-cap="slices.add-clip"
-              :disabled="!clipsRef"
-              @click="closeMore(); clipsRef?.openAdd()"
-            >添加片段</button>
           </div>
         </details>
       </div>
@@ -67,14 +69,12 @@
         :project-data="projectData"
         :source-url="sourceUrl"
         @changed="emit('changed')"
-        @select="emit('select', $event)"
       />
       <div v-else class="empty"><div class="empty-icon"><Icon name="film" :size="24" /></div>未找到项目</div>
     </template>
 
-    <!-- 手动切片（S2 从 Prepare 搬来）：卡片墙之后，高级折叠。 -->
+    <!-- 手动切片（多段入出点）只保留弹窗入口，由顶栏「手动切片」打开，不再在卡片墙末尾再挂一块大表单。 -->
     <ManualSlice
-      v-if="project"
       ref="manualRef"
       :pid="pid"
       :source-url="sourceUrl"
@@ -86,8 +86,8 @@
 
 <script setup>
 /**
- * 切片工作台 main（S2）：顶操作条 + 片段卡墙（复用 ProjectClipsSection）+ 手动切片。
- * 「重新检测」不再是本阶段动作 → 链到 stage-prepare（事件检测的所有权在预处理）。
+ * 切片工作台 main（P1）：顶操作条 + 片段卡墙（复用 ProjectClipsSection，事件查看与手动切同一面墙）。
+ * 「重新检测」属于预处理阶段 → 链到 stage-prepare；「手动切片」统一打开 ManualSlice 弹窗。
  */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import Icon from '../../components/Icon.vue'
@@ -107,7 +107,7 @@ const props = defineProps({
   loadError: { type: String, default: '' },
   busy: { type: Boolean, default: false }
 })
-const emit = defineEmits(['changed', 'select', 'retry'])
+const emit = defineEmits(['changed', 'retry', 'open-cutting'])
 
 const clipsRef = ref(null)
 const manualRef = ref(null)
@@ -128,11 +128,11 @@ function onDocPointerDown(e) {
   if (moreRef.value?.open && !moreRef.value.contains(e.target)) closeMore()
 }
 function openManualAdd() {
+  closeMore()
   manualRef.value?.openAdd()
 }
-function onCreated(rank) {
+function onCreated() {
   emit('changed')
-  if (rank != null) emit('select', { kind: 'event', rank })
 }
 
 onMounted(() => document.addEventListener('pointerdown', onDocPointerDown))
@@ -143,13 +143,14 @@ onUnmounted(() => document.removeEventListener('pointerdown', onDocPointerDown))
 .slice-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .error-banner { margin-bottom: 0; }
 .slices-bar { align-items: center; gap: 8px; flex-wrap: wrap; }
+.slices-bar-spacer { flex: 1 1 auto; }
 .slices-bar button:disabled { opacity: .45; cursor: not-allowed; }
-.more-menu { position: relative; margin-left: auto; }
+.more-menu { position: relative; }
 .more-menu > summary { list-style: none; cursor: pointer; user-select: none; }
 .more-menu > summary::-webkit-details-marker { display: none; }
 .more-menu[open] > summary { color: var(--pink-text); border-color: var(--main); }
 .more-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; display: flex;
-  flex-direction: column; gap: 6px; min-width: 120px; padding: 8px; background: var(--card);
+  flex-direction: column; gap: 6px; min-width: 150px; padding: 8px; background: var(--card);
   border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: var(--e-2); }
 .more-pop .mini-btn { justify-content: flex-start; white-space: nowrap; }
 </style>

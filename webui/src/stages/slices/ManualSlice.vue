@@ -1,7 +1,17 @@
 <template>
-  <div class="manual-slice">
-    <details ref="detailsEl" class="card manual-card" :open="manualOpen" @toggle="syncManual">
-      <summary data-cap="prepare.manual-slice" title="自己标入点/出点：多组 = 分段剪、合并输出">手动切片</summary>
+  <AppModal :show="manualOpen" title="手动切片（支持多段合成）" wide @close="closeManual">
+    <details class="ms-extra">
+      <summary class="muted small">事件类型与详情（可选）</summary>
+      <div class="row mt-6" style="gap:8px">
+        <div class="flex-1 minw-120"><label>类型</label>
+          <select v-model="eventType">
+            <option v-for="t in EVENT_TYPES" :key="t" :value="t">{{ TYPE_ZH[t] || t }}</option>
+          </select>
+        </div>
+      </div>
+      <label class="ms-summary">详情（可选）</label>
+      <textarea v-model="summary" rows="2" placeholder="给片段写点备注，留空也行"></textarea>
+    </details>
       <div class="manual-body">
         <!-- 原 PrepareView 的「标记入点/出点」靠主视频的播放位置；这里自带一只源视频播放器。 -->
         <div v-if="sourceUrl" class="manual-video">
@@ -117,36 +127,7 @@
           <button class="mini-btn" :disabled="!canSlice" title="补类型 / 详情（标题已填则直接切）" @click="openAdd">更多设置</button>
         </div>
       </div>
-    </details>
-
-    <!-- 手动添加片段（轨道标记的落地表单） -->
-    <AppModal :show="showAdd" title="手动切片" @close="showAdd = false">
-      <div class="row">
-        <div class="flex-1 minw-120"><label>开始（秒）</label>
-          <input v-model.number="start" type="number" step="0.1" min="0" :disabled="sliceMulti" :title="modalStartTitle">
-        </div>
-        <div class="flex-1 minw-120"><label>结束（秒）</label>
-          <input v-model.number="end" type="number" step="0.1" min="0" :disabled="sliceMulti"
-                 :title="sliceMulti ? modalStartTitle : '结束（秒）'">
-        </div>
-      </div>
-      <div class="row mt-8">
-        <div class="flex-2 minw-180"><label>标题（仅人工查看，不影响文件名）</label><input v-model="label" placeholder="片段标题"></div>
-        <div class="flex-1 minw-120">
-          <label>类型</label>
-          <select v-model="eventType">
-            <option v-for="t in EVENT_TYPES" :key="t" :value="t">{{ TYPE_ZH[t] || t }}</option>
-          </select>
-        </div>
-      </div>
-      <label class="mt-8">详情（可选）</label>
-      <textarea v-model="summary" rows="2" placeholder="给片段写点备注，留空也行"></textarea>
-      <template #footer>
-        <button class="btn" @click="showAdd = false">取消</button>
-        <button class="btn btn-primary" :disabled="!canAddClip" @click="saveClip">生成片段</button>
-      </template>
-    </AppModal>
-  </div>
+  </AppModal>
 </template>
 
 <script setup>
@@ -160,7 +141,6 @@ import AppModal from '../../components/AppModal.vue'
 import { projectData } from '../../api/projectData'
 import { toast } from '../../stores/toast'
 import { segColor, EVENT_TYPES, TYPE_ZH, fmtClock } from '../../utils'
-import { useDisclosure } from '../../composables/useDisclosure'
 
 const props = defineProps({
   pid: { type: String, required: true },
@@ -170,12 +150,8 @@ const props = defineProps({
 })
 const emit = defineEmits(['created'])
 
-const detailsEl = ref(null)
+const manualOpen = ref(false)
 const videoRef = ref(null)
-/** 展开状态持久化（review M2）：旧 PrepareView 口径是默认展开 + localStorage；
- *  现在手动切片搬到了卡片墙之后，默认收起会基本看不见。新键 `slices.manualSlice`。 */
-const { open: manualOpen, set: setManualOpen } = useDisclosure('slices.manualSlice', true)
-function syncManual(e) { if (e?.target) setManualOpen(e.target.open) }
 const currentTime = ref(0)
 const playing = ref(false)
 function togglePlay() {
@@ -207,7 +183,6 @@ const sliceBands = computed(() => {
     }
   }).filter((b) => b.width > 0)
 })
-const showAdd = ref(false)
 const start = ref(0)
 const end = ref(10)
 const label = ref('')
@@ -252,15 +227,6 @@ const canSlice = computed(
     && sliceRows.value.every((r) => Number(r.end) > Number(r.start))
 )
 const sliceMulti = computed(() => sliceRows.value.length > 1 && canSlice.value)
-const canAddClip = computed(
-  () => !!(label.value.trim() && (sliceMulti.value || end.value > start.value))
-)
-const modalStartTitle = computed(() =>
-  sliceMulti.value
-    ? `多段（${sliceRows.value.length} 段）：起止由左侧列表决定，这里只显示首尾`
-    : '开始（秒）'
-)
-
 function fmtDur(t) {
   const v = Math.max(0, Number(t) || 0)
   if (v < 60) return `${v.toFixed(1)}s`
@@ -295,7 +261,7 @@ function markHint(which) {
   const n = activeRow.value + 1
   const what = which === 'in' ? '入点' : '出点'
   if (sliceRows.value.length <= 1) return `把当前播放位置记为第 ${n} 段的${what}`
-  return `把当前播放位置记为**第 ${n} 段**的${what}（只影响选中那段；先点行/编号换段）`
+  return `把当前播放位置记为第 ${n} 段的${what}（只影响选中那段；先点行/编号换段）`
 }
 function addSliceRow() {
   const t = Math.round((videoRef.value?.currentTime || currentTime.value || 0) * 10) / 10
@@ -318,32 +284,21 @@ function sliceRangePayload() {
 }
 
 function openAdd() {
-  if (detailsEl.value && !detailsEl.value.open) detailsEl.value.open = true
   start.value = markIn.value
   end.value = markOut.value > markIn.value ? markOut.value : markIn.value + 10
-  showAdd.value = true
+  manualOpen.value = true
+}
+function closeManual() {
+  manualOpen.value = false
 }
 
 function sliceNow() {
   if (!canSlice.value) { toast('每一段都要有入点和出点（出点大于入点）'); return }
-  if (!label.value.trim()) { toast('填个片段标题，或点「更多设置」补类型/详情'); openAdd(); return }
+  if (!label.value.trim()) { toast('请先在下方填写片段标题'); return }
   const ranges = sliceRangePayload()
   doCreate({
     start: ranges[0].start_sec,
     end: ranges[ranges.length - 1].end_sec,
-    ranges,
-    label: label.value.trim(),
-    summary: summary.value,
-    type: eventType.value
-  })
-}
-
-async function saveClip() {
-  const ranges = sliceMulti.value ? sliceRangePayload() : null
-  if (!sliceMulti.value && end.value <= start.value) { toast('结束必须大于开始'); return }
-  doCreate({
-    start: ranges ? ranges[0].start_sec : start.value,
-    end: ranges ? ranges[ranges.length - 1].end_sec : end.value,
     ranges,
     label: label.value.trim(),
     summary: summary.value,
@@ -370,7 +325,7 @@ async function doCreate({ start: s, end: e, ranges, label: lb, summary: sm, type
     if (rank) {
       try { await projectData.cutOne(props.pid, rank) } catch (err) { cutErr = err }
     }
-    showAdd.value = false
+    manualOpen.value = false
     label.value = ''
     summary.value = ''
     sliceRows.value = [{ start: null, end: null }]
@@ -391,14 +346,9 @@ defineExpose({ openAdd, togglePlay })
 </script>
 
 <style scoped>
-.manual-card { padding: 12px 16px; }
-.manual-card > summary { cursor: pointer; font-weight: 700; font-size: 13px; color: var(--ink-dim);
-  display: flex; align-items: center; gap: 8px; list-style: none; padding: 2px 0; }
-.manual-card > summary::-webkit-details-marker { display: none; }
-.manual-card > summary::before { content: "▸"; color: var(--ink-faint); flex: none; }
-.manual-card[open] > summary::before { content: "▾"; }
-.manual-card > summary:hover { color: var(--ink); }
-.manual-body { margin-top: 10px; }
+.ms-extra { margin-bottom: 10px; }
+.ms-extra > summary { cursor: pointer; }
+.ms-summary { display: block; margin-top: 8px; font-size: 12px; color: var(--ink-dim); }
 .manual-video-el { display: block; width: 100%; max-height: 46vh; object-fit: contain;
   background: #000; border-radius: var(--r-sm); }
 .manual-time { margin-top: 6px; }

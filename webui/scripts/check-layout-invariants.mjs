@@ -284,7 +284,7 @@ const CRITICAL_BINDINGS = [
   // S5 新页：模板里直接渲染的关键标识符（Vue 对未定义变量不报错，渲染成空白）。
   ['webui/src/stages/polish/PolishWorkbench.vue', polishWorkbench, ['dockTab', 'mode', 'MODE_TABS', 'clipEntry', 'pointLabel']],
   ['webui/src/stages/prepare/PrepareWorkbench.vue', prepareWorkbench, ['stageRows', 'stageSel', 'busy', 'fmtSecs']],
-  ['webui/src/stages/slices/SliceWorkbench.vue', sliceWorkbench, ['scopeKeys', 'uncutEvents', 'selectedEvent']]
+  ['webui/src/stages/slices/SliceWorkbench.vue', sliceWorkbench, ['scopeKeys', 'cutting', 'showCutting']]
 
 ]
 

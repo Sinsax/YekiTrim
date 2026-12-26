@@ -45,6 +45,7 @@ debug 读盘、`--webui-dir`/`YEKITRIM_WEBUI_DIR` 可覆盖（规则与判据在
     这个聚合脚本 —— 逐个跑即可）。
 - 子目录细则看各自卡：`src/AGENTS.md`、`src/api/AGENTS.md`、`src/styles/AGENTS.md`、`src/polish/AGENTS.md`。
 
+- **`scripts/check-slice-geometry.mjs` / `check-polish-geometry.mjs`** —— **阶段页实机几何判据**（CDP Chrome，`DHAMPIR_CHROME`/`VT_BASE`）：切片首屏「手动切片」唯一可见、无左轨卡片墙列宽与设置/手动弹窗开合；精修右栏 sticky 与时间轴同屏、选块出属性面板、封面/空态无右栏、1024 抽屉选块自开；均带 `--self-test`。
 - **`scripts/check-polish-page-loads.mjs`** —— **页面能不能真的挂起来**（headless Chrome；没 Chrome/服务 ⇒ SKIP）：
   精修页 + 工位页素材库三页签；抓渲染期 `ReferenceError`（用了没 import 的标识符 ⇒ Vue 卸整块子树）。
 

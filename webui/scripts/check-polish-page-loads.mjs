@@ -185,7 +185,7 @@ await send('Runtime.enable')
 await send('Page.enable')
 
 // ── 断言编辑器真正挂起来了（这页真正"能打开"的判据）。
-// ⚠️ 新壳的 Teleport 目标 #polish-props-dock 在 StageWorkbench 里**一直存在**（错误页也有），
+// ⚠️ 新壳的 Teleport 目标 #polish-props-dock 在 PolishWorkbench 右属性栏里用 v-show **常驻 document**，
 //    不能只等它 —— 真正能证明"编辑器挂起来"的是 .editor-host / .preview-card。
 await send('Page.navigate', { url: proUrl })
 
@@ -206,8 +206,8 @@ writeFileSync(out, Buffer.from(shot.result.data, 'base64'))
 // ---------------------------------------------------------------------------
 // **素材库四个页签**（2026-10-18 加；2026-11-27 补「音效」；S5 后入口改在精修页左 rail）
 //
-// S5：首页的 MediaLibrary 已撤；素材库入口 = 精修页左 rail 的 AssetDock（点「打开素材库」开 AppModal）。
-// 先等 .asset-dock，再点 .rail-link 开 modal，之后才看得到 .ml-nav / .ml-tab。
+// P1：首页的 MediaLibrary 已撤；素材库入口 = 精修页顶部操作条的「素材库」按钮（.polish-asset-open，开 AssetDock 的 AppModal）。
+// 点 .polish-asset-open 开 modal，之后才看得到 .ml-nav / .ml-tab。
 //
 // 抓的是一类**静态门禁全都看不见**的错：`<script setup>` 里用了**没 import** 的标识符，
 // 而且落在 `computed` / render 路径上 ⇒ 渲染期 `ReferenceError` ⇒ **Vue 卸掉整块子树**
@@ -216,8 +216,8 @@ writeFileSync(out, Buffer.from(shot.result.data, 'base64'))
 // 只扫**模板**，那行在 `<script setup>` 里。
 // ---------------------------------------------------------------------------
 {
-  await waitFor("!!document.querySelector('.asset-dock')", 20000)
-  const openedLib = await ev("(function(){var b=document.querySelector('.asset-dock .rail-link');if(!b)return false;b.click();return true})()")
+  await waitFor("!!document.querySelector('.polish-asset-open')", 20000)
+  const openedLib = await ev("(function(){var b=document.querySelector('.polish-asset-open');if(!b)return false;b.click();return true})()")
   let libOk = false
   if (openedLib) {
     for (let i = 0; i < 40; i++) {
@@ -226,7 +226,7 @@ writeFileSync(out, Buffer.from(shot.result.data, 'base64'))
     }
   }
   if (!libOk) {
-    problems.push('精修页的素材库没挂起来（点「打开素材库」后等 20s 没等到 .ml-nav）')
+    problems.push('精修页的素材库没挂起来（点顶部「素材库」后等 20s 没等到 .ml-nav）')
   } else {
     // ⚠️ 四个页签都要点（2026-11-27 加「音效」）：这一条抓的正是 `<script setup>` 里
     //    未 import 的标识符（渲染期 ReferenceError ⇒ Vue 卸掉整块子树），新页签最容易带进来。
@@ -252,6 +252,9 @@ writeFileSync(out, Buffer.from(shot.result.data, 'base64'))
     const p2 = await send('Page.captureScreenshot', { format: 'png' })
     writeFileSync(join(ROOT, '.workbuddy', 'check-media-library-tabs.png'), Buffer.from(p2.result.data, 'base64'))
     console.log('· 素材库四个页签都点过（截图：.workbuddy/check-media-library-tabs.png）')
+    // 关掉素材库弹窗，避免遮罩盖住后续 A4/B2 的 canvas 测量
+    await ev("(function(){var b=document.querySelector('.modal-backdrop .modal-x');if(b)b.click();return true})()")
+    await sleep(400)
   }
 }
 

@@ -39,8 +39,8 @@
 
     <!-- 时间轴：原样包住 TimelineEditor；属性面板 Teleport 到新 dock 的空容器 -->
     <section class="card tl-card" data-cap="polish.timeline">
-      <!-- N1 前置：独立「文档层（只读）」页签。默认仍是事件时间轴；TimelineEditor 用 v-show 保持挂载。 -->
-      <div class="tl-view-tabs" role="tablist" aria-label="时间轴视图">
+      <!-- 默认只渲染事件时间轴；实验文档层页签由 localStorage 开关开启；TimelineEditor 用 v-show 保持挂载。 -->
+      <div v-if="docEditorEnabled" class="tl-view-tabs" role="tablist" aria-label="时间轴视图">
         <button
           class="mini-btn"
           role="tab"
@@ -95,6 +95,7 @@
         ref="layerTimelineRef"
         :dir="dir"
         :active="viewTab === 'layers' && active"
+        :raw-command-enabled="rawCommandEnabled"
         :get-doc="projectDoc"
         :editor-commands="editorCommands"
       />
@@ -159,6 +160,9 @@ const layerTimelineRef = ref(null)
 // 开发者临时开启：localStorage.setItem('yekitrim.experimental.docEditor', '1') 后刷新。
 const docEditorEnabled = (() => {
   try { return localStorage.getItem('yekitrim.experimental.docEditor') === '1' } catch { return false }
+})()
+const rawCommandEnabled = (() => {
+  try { return localStorage.getItem('yekitrim.experimental.rawCommand') === '1' } catch { return false }
 })()
 const viewTab = ref('events')
 

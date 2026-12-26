@@ -48,8 +48,9 @@
 - ⚠ **字幕/屏蔽轨道必须保持按时间有序**：`splitSelected` 的后半段要 `splice(i+1, 0, …)` 插在原块**后面**，**不能 `push` 到末尾**（会让落盘的 `clip.srt` 乱序）。
 - ⚠️ **别再改回"落盘后 1.2s 自动跑"**：**落盘 ≠ 编辑完成**，后处理只在 `done` 之后跑（`done` 等落盘成功）；`input` 每敲一键**不算**，切片段带**旧 dir**。
 - **手工放的事件（`manual`）后处理一律不改写**：**吸附与 `cap_events` 抽稀全跳过**。
-- **属性面板用 `<Teleport :to="teleportTo">` 投到 `PolishView` 预览卡里的 `#tl-props-host`**。
+- **属性面板用 `<Teleport :to="teleportTo">` 投到 `propsTarget`**（默认 `#tl-props-host`；精修页由右栏固定 `<aside>` 的 `#polish-props-dock` 接住）。
   ⚠️ **必须门控 Teleport**：目标是**挂载时**解析的，那时子树还没进 document ⇒ `:to="propsTarget"` 会解析到 null、**面板整块不渲染**（①.5）。
+  ⚠️ 宿主挂载后不许搬动 `#polish-props-dock` DOM（窄屏用 CSS 抽屉而非动态 Teleport）；`.props-panel` 源码宽 `232px` 由守卫锁死，宽度用 `:deep()` 覆盖。`edlSelected` 同步 `selectedIds`（`edl:` 前缀）。
 - ⚠️ **别用裸 `<template>` 包裹要无条件渲染的内容**；**前端布局类改动必须做几何断言**（`getBoundingClientRect()` 宽高 > 0）。
 - ⚠️ 写 headless harness 时：**`app.mount(host)` 会清空 `host`**、选中块只能靠 **pointerdown**（`block.click()` 不选中）—— 见 ①.5。
 - **播放头跟随 = 只在播放时跟、越界才滚**：`watch(currentTime)` 第一句 `if (!props.playing) return`。**别退回"每帧钉在 30% 处"**。
