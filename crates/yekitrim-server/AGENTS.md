@@ -57,8 +57,7 @@
   分支（单帧真渲染预览 `POST /api/polish/render-frame`、常驻后端槽、`/api/health` 的 `wgpu_render` 能力位）
   连同 `yekitrim-polish/wgpu-render`、`yekitrim-render-core/wgpu`、`yekitrim-wasm` 一起没了 ——
   GPU 那侧交给独立的 Dhampir 底座。**别再把它加回来**：加了不报错，只会让前端以为还有 GPU 出片入口。
-- ⚠️ **本 crate 唯一的 feature 是 cover-takumi 的转发**（整改 T12，2026-11-24）：
-  `cover-takumi = ["yekitrim-polish/cover-takumi"]`，**默认关**。
+- ⚠️ **本 crate 的 feature**（整改 T12，2026-11-24）：`cover-takumi = ["yekitrim-polish/cover-takumi"]`，**默认关**；另有默认关的 `filmcraft-line`（FilmCraft 并行线，见 `src/filmcraft/AGENTS.md`）。
   不带它时 yekitrim-polish 的 `render/takumi.rs`（约 1.1k 行）与 `tests/takumi_font_id.rs` **整份不参与编译**
   ⇒ `/api/health.cover_static.compiled` 在本 crate 语境**恒 false**，于是「WebUI 生成封面那一半还能不能编过」没有判据。
   判据两头都有：`cargo test -p yekitrim-server --features cover-takumi` 里 `cover_static_compiled_is_true_with_the_feature`，

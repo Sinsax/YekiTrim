@@ -557,6 +557,8 @@ pub(crate) mod pipeline;
 pub(crate) mod render;
 pub(crate) mod polish;
 pub(crate) mod core;
+#[cfg(feature = "filmcraft-line")]
+pub(crate) mod filmcraft;
 
 /// 单测共用的 HTTP 夹具（只在这些测试里编译）。
 #[cfg(test)]

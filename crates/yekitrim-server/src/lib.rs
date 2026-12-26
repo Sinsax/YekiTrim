@@ -42,6 +42,9 @@ pub mod stickers;
 pub mod tool_probe;
 pub mod web;
 
+#[cfg(feature = "filmcraft-line")]
+pub mod filmcraft;
+
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

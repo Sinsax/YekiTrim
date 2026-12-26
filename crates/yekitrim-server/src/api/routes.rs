@@ -191,6 +191,23 @@ pub fn router(state: Arc<AppState>) -> Router {
     router_inner(state, Router::new())
 }
 
+#[cfg(feature = "filmcraft-line")]
+fn filmcraft_routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/filmcraft/capability", get(crate::api::filmcraft::capability))
+        .route(
+            "/filmcraft/document",
+            get(crate::api::filmcraft::document_get).put(crate::api::filmcraft::document_put),
+        )
+        .route("/filmcraft/media", get(crate::api::filmcraft::media_get))
+        .route("/filmcraft/export", post(crate::api::filmcraft::export_start))
+}
+
+#[cfg(not(feature = "filmcraft-line"))]
+fn filmcraft_routes() -> Router<Arc<AppState>> {
+    Router::new()
+}
+
 /// 生产装配 + 一张只给单测用的额外路由表。
 ///
 /// `extra` 会 merge 进**生产同一张**路由表（在兜底层**之内**）—— 单测用它钉住
@@ -502,6 +519,7 @@ pub(crate) fn router_inner(state: Arc<AppState>, extra: Router<Arc<AppState>>) -
         .route("/media/*path", get(media_get))
         .merge(polish)
         .merge(assets)
+        .merge(filmcraft_routes())
         // ⚠️ 两层的顺序**不能反**：`require_user` 必须在外层（先跑并写入 `CurrentUser`），
         // 改密强制门在内层才读得到用户。axum 里"后加的 layer 在外层"，所以这两行看起来是倒着写的。
         .route_layer(axum::middleware::from_fn(crate::auth::require_password_changed))

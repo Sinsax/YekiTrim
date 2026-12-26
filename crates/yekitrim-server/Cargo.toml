@@ -24,6 +24,10 @@ path = "src/lib.rs"
 # 谁也不知道那一半还能不能编过。打开方式：`cargo check -p yekitrim-server --features cover-takumi`。
 cover-takumi = ["yekitrim-polish/cover-takumi"]
 
+# FilmCraft 并行线（默认关）—— docs/plan/filmcraft-parallel-line.md §13。
+# 先落 .fcproj 媒体路径校验；文档 store / 导出 Job / 端点尚未实现。
+filmcraft-line = []
+
 [dependencies]
 yekitrim-llm = { path = "../yekitrim-llm" }
 yekitrim-core = { path = "../yekitrim-core" }

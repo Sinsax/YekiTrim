@@ -277,6 +277,14 @@
       "verify": ["cargo test -p yekitrim-server"]
     },
     {
+      "id": "server-filmcraft",
+      "title": "FilmCraft 并行线适配器（feature 默认关）",
+      "dir": "crates/yekitrim-server/src/filmcraft",
+      "card": "crates/yekitrim-server/src/filmcraft/AGENTS.md",
+      "kind": "module",
+      "verify": ["cargo test -p yekitrim-server"]
+    },
+    {
       "id": "cli",
       "title": "yekitrim CLI 入口",
       "dir": "crates/yekitrim-cli",

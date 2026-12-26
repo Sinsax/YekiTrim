@@ -410,7 +410,7 @@ pub(super) async fn clip_silence_impl(ws: &Workspace, rank: &str, state: &AppSta
 /// 前端把 `clip-out` 解析成 rank 0 → 请求 `clips/0` → 稳定报「clip-00 不存在」。
 /// 参数直接来自 URL，所以先过 `is_safe_component`（`..` / 分隔符 / 盘符 / 保留名一律拒绝），
 /// 拼出来的路径就只可能落在 `clips/` 里面。
-pub(super) fn resolve_clip_dir(output_dir: &Path, arg: &str) -> Result<PathBuf, AppError> {
+pub(crate) fn resolve_clip_dir(output_dir: &Path, arg: &str) -> Result<PathBuf, AppError> {
     if !yekitrim_polish::assets::sticker_index::is_safe_component(arg) {
         return Err(err(StatusCode::BAD_REQUEST, "rank 无效"));
     }
