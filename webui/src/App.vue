@@ -48,7 +48,14 @@
           <!-- S1：阶段路由（route.meta.stage）在项目名后插三段页签；旧阶段路由也带 meta.stage。
                非阶段页（项目设置）仍走 stepName。 -->
           <StageTabs v-if="route.meta?.stage" :stage="route.meta.stage" :pid="String(route.params.pid)" />
-          <b v-else>{{ stepName }}</b>
+          <b v-else>{{ route.meta?.title || stepName }}</b>
+          <router-link
+            v-if="route.name !== 'project-settings'"
+            class="mini-btn crumb-settings"
+            :to="{ name: 'project-settings', params: { pid: route.params.pid } }"
+            title="项目设置（占用 / 删除源录播 / yekitrim.toml）"
+            aria-label="项目设置"
+          ><Icon name="settings" :size="13" /></router-link>
           <!-- 面包屑尾部：**页面自己决定**（`ui.crumbTail`，精修页放当前片段标题）。
                没页面认领时退回项目来源标签，但**不许和项目名重复** ——
                本地来源的 label 是 `本机 · <父目录>/<目录名>`，而项目名就是那个目录名，
@@ -375,6 +382,7 @@ onUnmounted(() => {
 .crumbs .crumb-proj { max-width:42vw; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   color:var(--main-deep); font-weight:600; }
 .crumb-source { margin-left:6px; max-width:24vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.crumb-settings { width:26px; height:26px; padding:0; justify-content:center; flex:none; color:var(--ink-dim); }
 .crumb-spacer { flex:1; }
 .task-entry { min-height:30px; padding:4px 10px; }
 .running-label { padding:0 6px; border-radius:var(--r-full); background:var(--main-soft);

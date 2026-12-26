@@ -62,7 +62,7 @@
           <button class="mini-btn" :disabled="!canEdit" title="timeline.slide by=+by" @click="dispatchCommand('timeline.slide', { layer: targetId, by: byFrames })">滑动 ＋</button>
         </div>
 
-        <details class="dl-raw">
+        <details v-if="rawCommandEnabled" class="dl-raw">
           <summary class="muted small">高级：任意命令 JSON（commandSpecs {{ commandSpecs.length }} 条）</summary>
           <div class="dl-raw-row">
             <select v-model="rawCommand" class="dl-select" aria-label="commandId">
@@ -203,6 +203,11 @@ import DhampirLayerInspector from './DhampirLayerInspector.vue'
 
 /** N4 默认键位（chord → commandId + args）。同 chord 同 scope 冲突 → 模块加载即抛错。 */
 const KEYMAP = compileKeymap(DEFAULT_KEYMAP)
+
+// 裸命令 JSON 执行框只给显式开启开发者开关的调试会话使用。
+const rawCommandEnabled = (() => {
+  try { return localStorage.getItem('yekitrim.experimental.rawCommand') === '1' } catch { return false }
+})()
 
 const props = defineProps({
   dir: { type: String, default: '' },

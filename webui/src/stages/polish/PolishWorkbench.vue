@@ -1,5 +1,5 @@
 <template>
-  <StageWorkbench stage="polish" :pid="pid">
+  <StageWorkbench stage="polish" :pid="pid" :dock-title="mode === 'edit' ? '片段编辑' : '片段'">
     <template #rail>
       <PolishRail
         :rows="clipRows"
@@ -162,17 +162,15 @@
       <div class="polish-dock">
         <div class="dock-tabs">
           <button class="mini-btn" :class="{ selected: dockTab === 'props' }" @click="dockTab = 'props'">属性</button>
-          <button class="mini-btn" :class="{ selected: dockTab === 'settings' }" @click="dockTab = 'settings'">阶段设置</button>
+          <button class="mini-btn" :class="{ selected: dockTab === 'settings' }" @click="dockTab = 'settings'">画面与轨道</button>
           <button class="mini-btn" :class="{ selected: dockTab === 'llm' }" @click="dockTab = 'llm'">LLM 预设</button>
         </div>
 
         <!-- 三个 pane 全部 v-show（不卸载）：#polish-props-dock 必须一直在 document 里 -->
         <div v-show="dockTab === 'props'" class="dock-pane">
-          <section class="card dock-card">
-            <!-- ⚠️ 必须是空容器：TimelineEditor 用 Teleport 把块属性面板插到这里（propsTarget）。
-                 空态/选中态的标题与提示由被 Teleport 的面板自己显示，别在页面这边再加一份。 -->
-            <div id="polish-props-dock" class="props-dock-host"></div>
-          </section>
+          <!-- ⚠️ 必须是空容器：TimelineEditor 用 Teleport 把块属性面板插到这里（propsTarget）。
+               空态/选中态的标题与提示由被 Teleport 的面板自己显示（面板自带 .card），外层不再套一张卡。 -->
+          <div id="polish-props-dock" class="props-dock-host"></div>
         </div>
 
         <div v-show="dockTab === 'settings'" class="dock-pane">

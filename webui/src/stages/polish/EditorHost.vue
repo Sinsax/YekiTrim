@@ -49,13 +49,14 @@
           @click="viewTab = 'events'"
         >事件时间轴</button>
         <button
+          v-if="docEditorEnabled"
           class="mini-btn"
           role="tab"
           :aria-selected="viewTab === 'layers'"
           :class="{ selected: viewTab === 'layers' }"
           @click="viewTab = 'layers'"
-        >文档层（只读）</button>
-        <span class="muted small">文档层只读 Dhampir doc，只改 view</span>
+        >文档层（实验·不落盘）</button>
+        <span v-if="docEditorEnabled" class="muted small">实验会话：改动只在内存，不写回工程</span>
       </div>
       <TimelineEditor
         ref="timelineRef"
@@ -89,6 +90,7 @@
         </template>
       </TimelineEditor>
       <DhampirLayerTimeline
+        v-if="docEditorEnabled"
         v-show="viewTab === 'layers'"
         ref="layerTimelineRef"
         :dir="dir"
@@ -153,6 +155,11 @@ const emit = defineEmits([
 const previewRef = ref(null)
 const timelineRef = ref(null)
 const layerTimelineRef = ref(null)
+// 文档层编辑器仍是只改 wasm 内存、不落盘的实验能力，默认不对普通用户露出。
+// 开发者临时开启：localStorage.setItem('yekitrim.experimental.docEditor', '1') 后刷新。
+const docEditorEnabled = (() => {
+  try { return localStorage.getItem('yekitrim.experimental.docEditor') === '1' } catch { return false }
+})()
 const viewTab = ref('events')
 
 /** 当前 Dhampir doc 的原始 JSON（PolishPreview 转发 dhampir_project_doc；无工程 = 'null'）。 */

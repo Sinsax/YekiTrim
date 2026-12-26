@@ -58,7 +58,7 @@
           :tabindex="isNarrow ? -1 : undefined"
         >
           <div class="stage-dock-head">
-            <span class="stage-dock-cap">阶段设置</span>
+            <span class="stage-dock-cap">{{ dockTitle }}</span>
             <button
               class="stage-collapse"
               type="button"
@@ -100,7 +100,8 @@ import { useOverlay } from '../composables/useOverlay'
 
 const props = defineProps({
   stage: { type: String, required: true },
-  pid: { type: String, default: '' }
+  pid: { type: String, default: '' },
+  dockTitle: { type: String, default: '阶段设置' }
 })
 
 const LS_PREFIX = 'yekitrim.v2.stageWorkbench.'

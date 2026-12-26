@@ -100,7 +100,7 @@ const PAGES = computed(() => {
     { key: 'page-ingest', label: '采集', icon: 'download', to: '/ingest', hint: '入库 · 录制导入' }
   ]
   // 普通账号也能进「处理 / LLM 配置」两个子页（系统 / 接入仍 admin），设置入口因此对所有人可见
-  list.push({ key: 'page-settings', label: '设置', icon: 'settings', to: '/settings', hint: '处理 / LLM 配置 / 接入 / 系统' })
+  list.push({ key: 'page-settings', label: '设置', icon: 'settings', to: '/settings', hint: 'LLM 配置 / 接入 / 系统' })
   return list
 })
 

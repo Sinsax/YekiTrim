@@ -45,7 +45,7 @@ const routes = [
         component: () => import('./stages/polish/PolishWorkbench.vue') },
       { path: 'polish/:clip/export', name: 'stage-polish-export', meta: { stage: 'polish' },
         component: () => import('./stages/polish/PolishWorkbench.vue') },
-      { path: 'settings', name: 'project-settings', component: () => import('./views/ProjectSettingsView.vue') }
+      { path: 'settings', name: 'project-settings', meta: { title: '项目设置' }, component: () => import('./views/ProjectSettingsView.vue') }
     ]
   },
   { path: '/ingest', name: 'ingest', component: () => import('./views/IngestView.vue') },
