@@ -364,7 +364,8 @@ function loadVariant() {
     engine: read('webui/src/polish/engine.js'),
     dhampir: read('tools/polish-to-dhampir.mjs'),
     server: read('crates/yekitrim-server/src/api/polish'),
-    polishView: read('webui/src/views/PolishView.vue'),
+    // S5：旧 views/PolishView.vue 已删 → 前端滑杆现在住精修阶段设置（PolishStageSettings）。
+    polishView: read('webui/src/stages/polish/PolishStageSettings.vue'),
     // ⑤ 运镜过渡时长（§16 speed）的第四处：贴纸避让侧的 `transition_secs`
     placement: read('crates/yekitrim-polish/src/process/placement.rs'),
   }

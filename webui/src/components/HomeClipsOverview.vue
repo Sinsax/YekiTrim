@@ -11,7 +11,7 @@
        卡片墙固定三行高、超出在墙内滚动（滚轮直翻，不截断）。
        排序：按**最后一次改动**从新到旧（`clips[].mtime` = 片段目录里最新的文件时间，
        刚剪完 / 刚精修过的排最前），同秒并列时回落项目 id 降序 + rank 升序。
-       数据全部来自 workbench store 的 per-project 缓存（loadProjectData，单飞 + 失效矩阵）。 -->
+       数据由本组件按 pid 单飞读取 clips + polishMap（S5b：不再走共享 store 的四阶段聚合缓存）。 -->
   <div class="card card-blk mb-12" data-cap="home.clips-overview">
     <div class="row spread mb-8">
       <b class="t m-0"><Icon name="film" :size="15" /> 最近片段</b>
@@ -19,6 +19,10 @@
     </div>
 
     <div v-if="wb.error" class="error-banner"><Icon name="alert" :size="15" /> {{ wb.error }}</div>
+    <div v-if="overviewError" class="error-banner">
+      <Icon name="alert" :size="15" /> {{ overviewError }}
+      <button class="mini-btn ml-auto" type="button" @click="retryFailedOverview">重试</button>
+    </div>
 
     <!-- ─── 筛选 tag（对齐切片页那套：`mini-btn` + `.selected`，选中态持久化） ───
          还没有任何片段时整条不渲染：先给一句"从一段录像开始"，别摆一排筛不出东西的按钮。 -->
@@ -77,10 +81,10 @@
 
     <!-- ─── 一个卡片墙：所有命中的片段（不分栏） ─── -->
     <!-- 一条片段都没有：只留一句指路（筛选/搜索已在上面隐藏），别让空态显得像坏了。 -->
-    <div v-if="!allClips.length && !loading" class="muted small ov-empty">
+    <div v-if="!allClips.length && !loading && !overviewError && !wb.error" class="muted small ov-empty">
       还没有片段 · 从一段录像开始
     </div>
-    <div v-else-if="!shownClips.length && !loading" class="muted small ov-empty">
+    <div v-else-if="!shownClips.length && !loading && !overviewError && !wb.error" class="muted small ov-empty">
       {{ emptyText }}
     </div>
     <!-- v9：`stagger` = 卡片依次上浮进场（每张错开 45ms、封顶 12 档）；筛选/搜索后新出现的卡才播。
@@ -146,7 +150,7 @@
 import { computed, onMounted, onUnmounted, onUpdated, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
-import { cacheOf, invalidate, loadProjectData, loadProjects, wb } from '../stores/workbench'
+import { loadProjects, wb } from '../stores/workbench'
 import { onJobDone } from '../composables/useJobs'
 import { projectData } from '../api/projectData'
 import { initPolish } from '../api/polish'
@@ -159,7 +163,87 @@ import { ui } from '../stores/theme'
 const RENDER_CAP = 120
 
 const router = useRouter()
-const loading = computed(() => wb.loading)
+
+/**
+ * 本页自己的切片总览数据（**不进共享 store**）：
+ * `pid -> { clips, polishMap, loaded, loading, stale, error }`。
+ *
+ * S5b：`wb.cache` 的四阶段聚合已拆 —— 总览只读 clips + polishMap 两份 manifest，
+ * 由本组件按 pid 单飞拉取（任务完成 / 项目列表变化时自己重拉）。
+ */
+const byPid = reactive({})
+const overviewInflight = new Map()
+const overviewLoading = ref(false)
+
+function overviewOf(pid) {
+  const key = String(pid)
+  if (!byPid[key]) {
+    byPid[key] = { clips: [], polishMap: {}, loaded: false, loading: false, stale: false, error: '' }
+  }
+  return byPid[key]
+}
+
+async function loadOverview(pid, { force = false } = {}) {
+  const key = String(pid)
+  const rec = overviewOf(key)
+  if (rec.loading) {
+    if (force) rec.stale = true
+    return overviewInflight.get(key) || rec
+  }
+  if (!force && rec.loaded) return rec
+  rec.loading = true
+  rec.stale = false
+  rec.error = ''
+  let failed = ''
+  const noteFail = (what, e) => { failed = failed || (what + '：' + (e?.message || '读取失败')) }
+  const run = (async () => {
+    const [clips, polish] = await Promise.all([
+      projectData.clips(key, '读取切片列表').catch((e) => { noteFail('片段', e); return null }),
+      projectData.polishMap(key, '读取精修状态').catch((e) => { noteFail('精修', e); return null })
+    ])
+    if (clips) rec.clips = Array.isArray(clips) ? clips : []
+    if (polish) {
+      const m = {}
+      ;(polish || []).forEach((p) => { m[p.dir] = p })
+      rec.polishMap = m
+    }
+    // 两份都成功才算 loaded：读失败不伪装「没有片段 / 未导出」
+    rec.loaded = !!(clips && polish)
+    rec.error = failed
+    return rec
+  })().catch((e) => {
+    rec.error = failed || (e?.message || '读取切片总览失败')
+    return rec
+  }).finally(() => {
+    rec.loading = false
+    overviewInflight.delete(key)
+  })
+  overviewInflight.set(key, run)
+  await run
+  if (rec.stale) {
+    rec.stale = false
+    return loadOverview(key, { force: true })
+  }
+  return rec
+}
+
+/** 正在读取 / 还没有任何可显示的数据 → 显示读取中，别闪「还没有片段」的空态。 */
+const loading = computed(() => wb.loading || (overviewLoading.value && !allClips.value.length))
+
+/** 读失败要照实说（读失败 ≠ 没有片段）。只列失败的第一个项目 + 总数。 */
+const overviewError = computed(() => {
+  const failed = (wb.projects || []).filter((p) => byPid[String(p.id)]?.error)
+  if (!failed.length) return ''
+  const first = failed[0]
+  const rest = failed.length > 1 ? ` 等 ${failed.length} 个项目` : ''
+  return `切片总览读取失败：${first.name || ('项目 #' + first.id)}（${byPid[String(first.id)].error}）${rest}`
+})
+
+function retryFailedOverview() {
+  return Promise.allSettled((wb.projects || [])
+    .filter((p) => byPid[String(p.id)]?.error)
+    .map((p) => loadOverview(p.id, { force: true })))
+}
 
 /** 缩略图 404 / 解码失败的集合（key = pid:dir）：显示胶片占位，别反复重试同一张 */
 const brokenThumbs = reactive({})
@@ -235,11 +319,11 @@ function colorOf(pid) {
 const allClips = computed(() => {
   const out = []
   for (const p of wb.projects || []) {
-    const c = cacheOf(p.id)
+    const rec = byPid[String(p.id)]
     const color = colorOf(p.id)
-    for (const x of c.clips || []) {
+    for (const x of rec?.clips || []) {
       if (!x || x.video_exists === false) continue
-      const m = c.polishMap?.[x.dir] || {}
+      const m = rec.polishMap?.[x.dir] || {}
       const meta = x.meta || {}
       out.push({
         key: p.id + ':' + x.dir,
@@ -285,7 +369,10 @@ const exported = computed(() => sortedClips.value.filter((x) => x.exported))
 
 /** 还没切出任何片段的项目（预处理没跑完 / 检测完还没切）：单独一行带过，不让它们从总览里消失 */
 const noClipProjects = computed(() =>
-  (wb.projects || []).filter((p) => !(cacheOf(p.id).clips || []).some((x) => x && x.video_exists !== false))
+  (wb.projects || []).filter((p) => {
+    const rec = byPid[String(p.id)]
+    return rec?.loaded && !(rec.clips || []).some((x) => x && x.video_exists !== false)
+  })
 )
 /** ⚠️ 行内最多列 3 个：14 个项目全列出来会把这张卡撑成一整块文字墙（截图里踩过） */
 const noClipNames = computed(() => {
@@ -549,10 +636,10 @@ function openClip(it) {
   //    `name` = 目录名、`dir` = 绝对路径，见 `api/project_data.rs::data_clips_impl`），
   //    传绝对路径永远匹配不上 → 报「片段 … 不存在」并停在空态。
   //    用命名路由而非拼字符串：目录名可能带空格/中文/`#`，交给 router 编码。
-  const toPolish = { name: 'project-polish-clip', params: { pid: it.pid, clip: it.name } }
+  const toPolish = { name: 'stage-polish-edit', params: { pid: it.pid, clip: it.name } }
   // `polishMap` 按**绝对目录**索引（`api/polish.rs::polish_projects_impl` 回的 `dir`），
   // 所以判就绪仍用 `it.dir`。
-  const ready = !!(cacheOf(it.pid).polishMap?.[it.dir]?.polish_ready)
+  const ready = !!(byPid[String(it.pid)]?.polishMap?.[it.dir]?.polish_ready)
   if (ready) {
     router.push(toPolish)
     return
@@ -565,7 +652,7 @@ function openClip(it) {
       const r = await initPolish(it.pid, it.dir)
       if (r?.queued) toast('初始化已排队：轮到时自动开始')
       await waitJobDone(r?.id)
-      // 任务成功后 App.vue 的失效矩阵会刷 polishMap，这里只负责跳转
+      // 任务成功后本组件的 onJobDone 会重拉总览（含 polishMap），这里只负责跳转
       toast('精修工程已就绪')
       router.push(toPolish)
     } catch (e) {
@@ -576,21 +663,26 @@ function openClip(it) {
   })()
 }
 
-// ---- 数据装载：进页面拉一次项目列表 + 每个项目的数据 ----
-async function ensureAll() {
-  await loadProjects()
-  await Promise.allSettled((wb.projects || []).map((p) => loadProjectData(p.id)))
-  // 上次勾过字幕/弹幕就直接补拉（偏好是持久的，搜索结果也该是）
-  ensureText()
+// ---- 数据装载：进页面拉一次项目列表 + 每个项目的切片总览数据 ----
+async function ensureAll({ force = false } = {}) {
+  overviewLoading.value = true
+  try {
+    await loadProjects()
+    await Promise.allSettled((wb.projects || []).map((p) => loadOverview(p.id, { force })))
+    // 上次勾过字幕/弹幕就直接补拉（偏好是持久的，搜索结果也该是）
+    ensureText()
+  } finally {
+    overviewLoading.value = false
+  }
 }
 
 onMounted(ensureAll)
 
-// 任务结束：App.vue 的失效矩阵已清掉对应缓存，这里重拉一次（loadProjectData 见 status=null 会再取）
+// 任务结束：只重拉本组件自己的总览数据（不再依赖 App.vue 的全局失效矩阵）
 const offJobDone = onJobDone((job) => {
   const pid = job?.project
-  if (pid) loadProjectData(pid, { force: false }).catch(() => {})
-  else ensureAll()
+  if (pid) loadOverview(pid, { force: true }).catch(() => {})
+  else ensureAll({ force: true })
   // ⚠️ **文本缓存要跟着失效**：字幕/弹幕刚改过（重新转写 / 换了弹幕文件），
   //    留着老文本会继续按旧内容命中 —— 只丢那一个项目的两个桶，别整份清掉。
   if (pid) {
@@ -603,7 +695,7 @@ const offJobDone = onJobDone((job) => {
 
 // 项目列表变化（新建/移除）时补拉新项目的数据
 watch(() => (wb.projects || []).map((p) => p.id).join(','), () => {
-  Promise.allSettled((wb.projects || []).map((p) => loadProjectData(p.id)))
+  Promise.allSettled((wb.projects || []).map((p) => loadOverview(p.id)))
   ensureText()
 })
 

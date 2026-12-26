@@ -45,7 +45,7 @@ pub fn upgrade_toml_value(value: &toml::Value) -> anyhow::Result<Value> {
 
 /// `hue_shift` 的**固有窗口**（秒）。老实现（三端 `getHueShiftFlash`）里它是写死的，
 /// 迁移时用它把 `end` 归一化成 `time + 0.95`（新档按 `[time, end]` 归一化 ⇒ 曲线逐点相同）。
-pub use yekitrim_render_core::timeline::HUE_WINDOW_SECS;
+pub use yekitrim_render_core::types::HUE_WINDOW_SECS;
 
 // ---------------------------------------------------------------------------
 // 已退役事件类型的读时迁移
@@ -559,4 +559,3 @@ text = "ysyk"
         assert_eq!(plain, upgraded, "没有文字层的工程必须逐字节不变（R4）—— 贴纸元素也不许动");
     }
 }
-

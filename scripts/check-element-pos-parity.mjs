@@ -85,7 +85,7 @@ for (const [label, ev] of [
 // ---------------------------------------------------------------------------
 // ③ 模板：`usesBoxXY` 真 ⇒ `top` **必须**取 `yPct`
 // ---------------------------------------------------------------------------
-const psrc = readFileSync(PREVIEW, 'utf8')
+const psrc = readFileSync(PREVIEW, 'utf8') + '\n' + ['PreviewStickerLayer.vue','PreviewTextLayer.vue','PreviewCaptionLayer.vue'].map((n) => readFileSync(join(ROOT, 'webui', 'src', 'components', 'polish', 'preview', n), 'utf8')).join('\n')
 ok(/top:\s*\(tx\.usesBoxXY\s*\|\|\s*tx\.topPct\s*===\s*null\s*\?\s*tx\.yPct\s*:\s*tx\.topPct\)/.test(psrc),
   '模板的 `top` 必须写成 `(tx.usesBoxXY || tx.topPct === null ? tx.yPct : tx.topPct)`')
 ok(/left:\s*tx\.xPct\s*\+\s*'%'/.test(psrc), '模板的 `left` 必须用 `tx.xPct`')

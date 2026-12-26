@@ -45,7 +45,10 @@
         <template v-else-if="route.params.pid">
           <span class="crumb-proj" :title="currentProject?.name">{{ currentProject?.name || ('项目 #' + route.params.pid) }}</span>
           <span class="sep">/</span>
-          <b>{{ stepName }}</b>
+          <!-- S1：阶段路由（route.meta.stage）在项目名后插三段页签；旧阶段路由也带 meta.stage。
+               非阶段页（项目设置）仍走 stepName。 -->
+          <StageTabs v-if="route.meta?.stage" :stage="route.meta.stage" :pid="String(route.params.pid)" />
+          <b v-else>{{ stepName }}</b>
           <!-- 面包屑尾部：**页面自己决定**（`ui.crumbTail`，精修页放当前片段标题）。
                没页面认领时退回项目来源标签，但**不许和项目名重复** ——
                本地来源的 label 是 `本机 · <父目录>/<目录名>`，而项目名就是那个目录名，
@@ -124,6 +127,7 @@ import Icon from './components/Icon.vue'
 import UiKbd from './components/ui/UiKbd.vue'
 import CommandPalette from './components/CommandPalette.vue'
 import SideNav from './components/side/SideNav.vue'
+import StageTabs from './workbench/StageTabs.vue'
 import { localNoAuth as localNoAuthFromServer } from './stores/health'
 import JobDrawer from './components/jobs/JobDrawer.vue'
 import AppModal from './components/AppModal.vue'
@@ -135,7 +139,7 @@ import { confirmDialog } from './stores/dialog'
 import { STEPS } from './utils'
 import { useJobs, onJobDone } from './composables/useJobs'
 import { closeJobs, openJobs, ui } from './stores/ui'
-import { loadProjectData, loadProjects, projectById, removeProject as apiRemoveProject, rememberLast, invalidate } from './stores/workbench'
+import { loadProjectSummary, loadProjects, projectById, removeProject as apiRemoveProject, rememberLast } from './stores/workbench'
 
 const route = useRoute()
 const router = useRouter()
@@ -215,8 +219,15 @@ watch(() => route.fullPath, closeMobileNav)
 
 // 换页（不是换片段）时回到顶部：`.main` 是独立滚动容器，不做这件事时
 // 从长首页点进项目会直接落在新页面的中段，看起来像"没加载完"。
-// ⚠️ 只看 `route.name`：精修页换片段是同一个 name，滚动位置要保留。
-watch(() => route.name, () => {
+// ⚠️ 用「pid + stage」当 key（不是 route.name）：精修换片段不滚，
+//    stage-polish-edit / cover / export 是同一个工作台的三个模式（三个 route.name）——
+//    切模式也不能滚回顶部（旧页是页内页签，滚动位置保留）。
+const scrollKey = computed(() => {
+  const stage = String(route.meta?.stage || '')
+  if (stage) return `stage:${route.params.pid || ''}:${stage}`
+  return `route:${route.params.pid || ''}:${route.name || ''}`
+})
+watch(scrollKey, () => {
   mainRef.value?.scrollTo({ top: 0 })
   showTop.value = false
   crumbsScrolled.value = false
@@ -241,37 +252,26 @@ const sourceRepeatsProjectName = computed(() => {
   const name = String(currentProject.value?.name || '').trim()
   return !!name && !!label && label.endsWith(name)
 })
+/** 当前阶段：`route.meta.stage` 是唯一来源（旧阶段路由 S1 也带 meta.stage；S5 删旧后只剩 stage-*）。 */
+const routeStep = computed(() => String(route.meta?.stage || ''))
 const stepName = computed(() => STEPS.find((s) => s.key === routeStep.value)?.name || '')
-const routeStep = computed(() => {
-  const name = String(route.name || '')
-  // project-polish-clip（精修/:clip 片段编辑器）也算精修步，否则面包屑掉回「预处理」
-  if (name === 'project-polish' || name === 'project-polish-clip') return 'polish'
-  if (name === 'project-slices') return 'slices'
-  if (name === 'project-settings') return ''
-  return 'prepare'
-})
 
-// ---- 项目数据失效矩阵：任务结束 → 对应缓存失效 + 列表徽标刷新 ----
+// ---- 任务结束：只刷新项目列表 + 最小摘要（侧栏 / 首页计数）----
+// S5b：四阶段聚合缓存已拆 —— 阶段 manifest 由各阶段 composable 自己按需重读，
+// 这里不再 invalidate 整个项目的 events/clips/polishMap（「任务完成只刷新本阶段」）。
 onJobDone((job) => {
   const pid = job.project
-  const kind = job.kind || ''
-  if (pid) {
-    if (kind.startsWith('polish_')) invalidate(pid, 'polishMap')
-    else if (kind === 'cut_all' || kind === 'cut_one') invalidate(pid, 'clips', 'events', 'status')
-    else if (kind.startsWith('stage_') || kind === 'pipeline' || kind === 'correct' || kind.startsWith('ingest_')) {
-      invalidate(pid, 'status', 'events', 'clips')
-    }
-    // 刷新失败已在 api()/workbench 里留痕（项目列表的 error 也由 store 记录），
-    // 这里只是别让 rejection 冒出来
-    loadProjectData(pid, { force: true }).catch(() => {})
-  }
+  // 刷新失败已在 api() 里留痕（项目列表的 error 也由 store 记录），这里只是别让 rejection 冒出来
+  if (pid) loadProjectSummary(pid, { force: true }).catch(() => {})
   loadProjects().catch(() => {})
 })
 
 watch(
   () => [route.params.pid, routeStep.value],
   ([pid, step]) => {
-    if (pid) rememberLast(pid, step || 'prepare')
+    // 只在阶段路由记「上次阶段」：project-settings 没有 meta.stage，
+    // 不能把 step 覆成 prepare（否则从设置回来会落错阶段）。
+    if (pid && step) rememberLast(pid, step)
   },
   { immediate: true }
 )
@@ -405,6 +405,23 @@ onUnmounted(() => {
 .page-in-b { animation:page-in-b var(--dur-base) var(--ease); }
 @keyframes page-in-a { from { opacity:0; } to { opacity:1; } }
 @keyframes page-in-b { from { opacity:0; } to { opacity:1; } }
+
+/* 761–900px：crumbs 里 StageTabs 是 flex:none（233px）—— 先让出来源标签与间距，
+   否则 768 实测 crumbs scrollWidth 496 > 490，会把 `.main` 顶出 6px 横向滚动。 */
+@media (max-width:900px) {
+  .crumb-source { display:none; }
+  .crumbs { gap:6px; }
+}
+
+/* 761–820px：StageTabs 是 flex:none（233px）之后 crumbs 放不下项目名（实测 768 被压到 0）——
+   把「跳转」「任务」收成图标（与 ≤760 的移动布局同一套），把宽度还给项目名。 */
+@media (max-width:820px) {
+  .cmdk-trigger-label, .cmdk-kbd { display:none; }
+  .cmdk-trigger { width:32px; height:32px; padding:0; justify-content:center; flex:none; }
+  .task-label { display:none; }
+  .task-entry { width:32px; height:32px; padding:0; justify-content:center; position:relative; }
+  .task-entry .red-dot { display:block; position:absolute; top:3px; right:3px; margin:0; }
+}
 
 @media (max-width:760px) {
   .nav-mask { display:block; position:fixed; inset:0; z-index:30; background:var(--scrim-soft);

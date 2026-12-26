@@ -39,13 +39,7 @@
       <div class="fx fx-color" :style="colorOverlayStyle"></div>
 
       <div class="overlay-space" :style="{ transform: 'translate(-50%,-50%) scale(' + overlayScale + ')' }">
-        <div class="sticker-layer">
-          <div v-for="(st, i) in stickers" :key="'s' + i" class="sticker-el"
-               :style="{ left: st.x + 'px', top: st.y + 'px', opacity: st.opacity, transform: 'rotate(' + st.rot + 'deg) scale(' + st.scale + ')' }">
-            <img v-if="st.src" :src="st.src" alt="" @error="onStickerError(st)">
-            <span v-else class="sticker-emoji">{{ st.emoji }}</span>
-          </div>
-        </div>
+        <PreviewStickerLayer :stickers="stickers" :onStickerError="onStickerError" />
         <!-- §5 E3 预览侧：文字元素。落点/样式**全部读 `process` 写回的值**（不重算）。
              ⚠️ 与出片侧同一条口径：`process` 解析、消费方读 —— 预览不自己推一份，
                 否则就是"两份实现必然漂移"那个老病（成片有字、预览没有/位置不同）。 -->
@@ -53,81 +47,26 @@
              `tx.byDom` 由 `texts` 逐条算出；底座画的那几档在这里不渲染 —— 否则
              **同一个元素被画两遍**，而 `.dhampir-canvas`(z-index 40) 盖住本层(10)
              ⇒ 用户永远看不到本层，改动"没有一次有变化"（实测四轮）。 -->
-        <div class="text-layer">
-          <template v-for="(tx, i) in texts" :key="'t' + i">
-          <div v-if="tx.byDom" class="text-el"
-               :data-pos="tx.topPct === null ? undefined : tx.pos"
-               :style="{ left: tx.xPct + '%',
-                         top: (tx.usesBoxXY || tx.topPct === null ? tx.yPct : tx.topPct) + '%',
-                         transform: textTiltTransform(tx),
-                         opacity: tx.opacity,
-                         fontSize: tx.style.fontPx + 'px',
-                         fontWeight: tx.style.weight,
-                         // ⚠️ **元素层以前一个 font-family 都没写**（2026-10-16 实测）：它继承的是
-                         //    `app.css` 的 `*{font-family:var(--font)}`（**界面字体**），与成片用的
-                         //    项目字体无关 ⇒ 用户看到的正是「文字元素换字体不生效、字幕那层却变了」。
-                         //    元素与字幕**同源**（转译器：元素那三样直接复用字幕那份值）⇒ 用同一个。
-                         ...(subFontFamily ? { fontFamily: subFontFamily } : {}),
-                         color: rgbaCss(tx.style.fill),
-                         WebkitTextStrokeWidth: tx.style.strokePx + 'px',
-                         WebkitTextStrokeColor: rgbaCss(tx.style.stroke),
-                         // ⚠️ 用**元素自己**那份（`tx.outerRing`），不是字幕那份 —— 见 `texts` 里的推导。
-                         ...(tx.outerRing ? { textShadow: tx.outerRing } : {}),
-                         background: tx.plate ? rgbaCss(tx.plate) : 'transparent',
-                         padding: tx.plate ? '0.06em 0.18em' : '0',
-                         ...tx.formStyle }">
-            <!-- ---- P4 补：**逐字**（2026-10-13）----
-                 ⚠️⚠️ 这里以前是 `{{ tx.text }}` 一个整串文字节点 ⇒
-                 C 组逐字变换（15 档）+ D 组逐字错峰（4 档）**共 19 档在预览里完全不动**，
-                 而成片是底座真的一字一字画的（`paint_per_char`）。用户报的
-                 「播放没有效果」就是这件事。
-                 ⚠️ 每个字一个 `<span>`：`charTransformAt` 给的是**逐字**变换，
-                 整块套在父 div 上就退化成"整行一个变换"（19 档全部看不出差别）。
-                 ⚠️ 没逐字档时 `perCharSpans` 返回 `null` ⇒ 走下面那条整串分支，
-                 DOM 结构与改造前**逐字节相同**（R4：不动效的老工程预览不变）。 -->
-            <template v-if="tx.spans">
-              <span v-for="(c, ci) in tx.spans" :key="ci" :style="c.style">{{ c.text }}</span>
-            </template>
-            <template v-else>{{ tx.text }}</template>
-          </div>
-          </template>
-        </div>
+        <PreviewTextLayer :texts="texts" :subFontFamily="subFontFamily" :textTiltTransform="textTiltTransform" :rgbaCss="rgbaCss" />
         <div class="danmaku-layer" :style="dmLayerStyle">
-          <div v-for="(d, i) in dmRows" :key="'d' + i" class="dm" :style="{ left: d.x + 'px', top: d.y + 'px', opacity: d.opacity }">{{ d.text }}</div>
+          <div v-for="(d, i) in dmRows" :key="'d' + i" class="dm" :style="{ left: d.x + 'px', top: d.y + 'px', opacity: d.opacity, ...(d.color ? { color: d.color } : {}) }">{{ d.text }}</div>
         </div>
-        <div class="captions" :style="capLayerStyle">
-          <!-- ---- 39 档动效（2026-10-13 补）----
-               ⚠️⚠️ 这里以前只做 `translateY + scale`，**一个动效字段都不读**
-               ⇒ **字幕轨的 39 档在预览里一个都不动**（文字元素那条路能动、
-               字幕这条不能），而成片是底座按轨级样式真画的。用户报的
-               「播放没有效果」里，字幕那一半就是它。
-               ⚠️ 变换**必须与文字元素同一条式子**（`textTiltTransform`）——
-                 那边管 `tilt_*` / `slam_squash` / 摇摆的合成顺序，这里重写一份
-                 就是"两份实现必然漂移"（②.4 那张卡记的就是这个病）。
-               ⚠️ 整块变换套在 `.cap` 上、**逐字变换套在每个字上**，两层别混：
-                 逐字那 19 档整块套上去会退化成"整行一个变换"（看不出差别）。 -->
-          <div v-for="(c, i) in capRowsWrapped" :key="'c' + i" class="cap"
-               :style="{ opacity: c.opacity,
-                         ...(c.formStyle || {}),
-                         transform: c.animName
-                           ? textTiltTransform({ yOff: c.yOff, scale: c.scale,
-                                                 style: subStyle, animName: c.styleAnimName || c.animName })
-                           : 'translateY(' + c.yOff + 'px) scale(' + c.scale + ')',
-                         fontSize: (subStyle.size || 72) * c.fontScale + 'px',
-                         WebkitTextStrokeWidth: capStrokeW * c.fontScale + 'px',
-                         // ⚠️ 白环**逐行**（按这一行的 fontScale）—— 见 `capRowsWrapped` 里的推导。
-                         ...(c.ring ? { textShadow: c.ring } : {}) }">
-            <span v-for="(line, li) in c.lines" :key="li" class="cap-line">
-              <template v-if="c.spans">
-                <span v-for="(sp, j) in line" :key="j" :class="{ hl: sp.hl }"><template
-                  v-for="(ch, ci) in sp.chars" :key="ci"><span :style="ch.style">{{ ch.text }}</span></template></span>
+        <!-- S5 第二段：DOM 字幕的**基础数据**来自 FrameResult.overlay（行 / rect / opacity / 颜色）；
+             逐字 / 形态增强能按文本匹配到就沿用 DOM cap 行，否则为纯 overlay 文本。
+             overlay 缺逐字 / 逐轨样式 → 这些 DOM 增强是**近似**（见下方「DOM 近似」提示）。 -->
+        <div v-if="overlayCaptionLines && overlayCaptionLines.length" class="ov-captions" :style="capLayerStyle">
+          <div v-for="(ln, i) in overlayCaptionLines" :key="'ovc' + i" class="ov-cap"
+               :style="{ ...ln.style, transform: ln.transform }">
+            <template v-if="ln.line">
+              <template v-for="(p, j) in ln.line" :key="j">
+                <span v-if="p.chars" :class="{ hl: p.hl }"><span v-for="(ch, ci) in p.chars" :key="ci" :style="ch.style">{{ ch.text }}</span></span>
+                <span v-else :class="{ hl: p.hl }">{{ p.text }}</span>
               </template>
-              <template v-else>
-                <span v-for="(p, j) in line" :key="j" :class="{ hl: p.hl }">{{ p.text }}</span>
-              </template>
-            </span>
+            </template>
+            <template v-else>{{ ln.text }}</template>
           </div>
         </div>
+        <PreviewCaptionLayer v-else :capLayerStyle="capLayerStyle" :capRowsWrapped="capRowsWrapped" :capStrokeW="capStrokeW" :subStyle="subStyle" :textTiltTransform="textTiltTransform" />
       </div>
       <!-- 跳手动屏蔽区间时的**定格遮罩**：跳的办法是给 video 改 `currentTime`，而 seek 期间
            解码器没有可呈现的帧 —— 元素底下 `app.css` 全局 `video{background:#000}` 的黑就露出来了
@@ -218,6 +157,12 @@
       </button>
       <button class="mini-btn" @click="fullscreen" title="全屏"><Icon name="maximize" :size="13" /></button>
     </div>
+    <div v-if="!dhampirMode && overlayLegActive" class="overlay-leg-note muted small" :title="OVERLAY_LEG_TIP">
+      DOM 近似 · 取 Dhampir overlay/layers（逐字/逐轨为近似）
+    </div>
+    <div v-if="!dhampirMode && domFrameEvalError" class="overlay-leg-note muted small" :title="domFrameEvalError">
+      DOM 近似 · Dhampir 求值器未就绪（继续用 engine.js 自算）
+    </div>
   </div>
 </template>
 
@@ -233,7 +178,9 @@ import { api } from '../api/client'
 // §4「转译报告可见」：DROP/CLAMP 的播报只有 `api/polish.js` 那一份实现，三处调用点共用。
 import { logTranslateReport } from '../api/polish'
 import { invertCameraPoint, buildIndex, videoFxAt, handheldSway, getFlash, getNoiseOpacity, getVignette, getOverlayState, gradientCss, subsAt, danmakuAt, stickersAt, getElements, wrapCaptionParts, capMeasure, noiseTile, textTiltTransform, perCharSpans, animPreset } from '../polish/engine'
-import { canvasOf, stickerScale } from '../polish/canvas.js'
+// S5：DOM 预览腿的 Dhampir 求值桥（只调 open / set_subtitles / frame，不需要 WebGPU）。
+import { createDhampirFrameEval, mainLayerOf } from '../polish/dhampir-frame-eval'
+import { canvasOf, stickerScale, stageFitFactor } from '../polish/canvas.js'
 import { createSfxPlayer } from '../polish/audio'
 import { ensureFontFace, fontFamilyFor } from '../polish/fonts'
 // A3 预览诊断埋点（`window.__dhampirDiag`）：**模块级单例** —— canvasGen 要抓的正是
@@ -408,13 +355,13 @@ const DHAMPIR_ALIGN_HARD = 0.5     // ③ 500ms 以上：才 hard seek
  * 同一个数在底座仓的 `crates/dhampir-timeline/src/host_api.rs::HOST_API_VERSION`；
  * `scripts/check-dhampir-wiring.mjs` 会**跨仓对拍**这两个值 —— **底座升版而我们没跟 ⇒ 门禁红**，
  * 免得"字段少了"表现成"预览里某些效果不生效"（没堆栈、只能猜）。
- * 当前 **7** = 文字纵向锚（`overlay.subtitle_style.anchor_bottom`）那次 ——
+ * 当前 **9**（底座 `HOST_API_VERSION`；实测 `dhampir_host_api_version()` = 9）——
  * 与 v4→v5（`shadow_*` 四键）**完全同类**：返回体加了字段就算 API 变更，
  * 即使该键能缺省、即使老前端"不会用到它"。
  * ⚠️ 预览这一侧**不消费** `anchor_bottom`（它按 `process` 写回的 `x`/`y` 摆），
  * 但版本号仍必须跟 —— 这个常量是"两端形状对得上吗"的哨兵，不是"我用没用它"。
  */
-const DHAMPIR_HOST_API = 7
+const DHAMPIR_HOST_API = 9
 const DHAMPIR_ALIGN_RATE_LO = 0.98 // ② 超前 → 放慢一点
 const DHAMPIR_ALIGN_RATE_HI = 1.02 // ② 落后 → 追一点
 /**
@@ -943,6 +890,9 @@ async function toggleDhampir() {
     // （`stopDhampir` 把宿主 `innerHTML=''` 清掉、源元素随之销毁）。
     // ⚠️ 必须重铺一次，否则回来时台上那块还带着上一次进 Dhampir 之前的状态。
     applyAudio()
+    // S5：退出 Dhampir 后 DOM 腿也吃同一份 Dhampir 求值器（无 WebGPU 也能跑）。
+    if (domFrameEval) reloadDomFrameEval()
+    else ensureDomFrameEval()
     return
   }
   dhampirError.value = ''
@@ -996,6 +946,8 @@ async function toggleDhampir() {
     dhampirMark('失败')
     dhampirMarkReport()
     stopDhampir()
+    // S5：WebGPU 起不来 ⇒ 退回 DOM 腿；这一腿也吃同一份 Dhampir 求值器（无需 WebGPU）。
+    ensureDomFrameEval()
   } finally {
     // 成功与失败都要放下门帘（失败时 `dhampirMode` 已翻回 false，门帘更不该留着）。
     dhampirLoading.value = false
@@ -1784,6 +1736,7 @@ function stopDhampir() {
   dhampirSwitching = false
   dhampirSwitchPending = false
   if (dhampirReloadTimer) { clearTimeout(dhampirReloadTimer); dhampirReloadTimer = 0 }
+  if (domFrameEvalReloadTimer) { clearTimeout(domFrameEvalReloadTimer); domFrameEvalReloadTimer = 0 }
   dhampirSourceVideos = new Map()
   dhampirVideos = []
   dhampirTwins = new Map()
@@ -1797,6 +1750,10 @@ function stopDhampir() {
   dhampirFpsWindow = { t0: 0, frames: 0 }
   for (const url of dhampirBlobUrls) URL.revokeObjectURL(url)
   dhampirBlobUrls = []
+  // S5：DOM 求值器依赖的段落表被清了 ⇒ 这一帧的缓存也作废；等重新 open 后再画。
+  domFrameEvalFrameNo = -1
+  domFrameEvalFrame = null
+  domFrameEvalReady.value = false
 }
 
 /**
@@ -2495,6 +2452,134 @@ const idx = computed(() => buildIndex({
 // ---- 逐帧状态（rAF 更新 current 触发重算）----
 const vfx = computed(() => videoFxAt(idx.value, current.value))
 
+// ---------------------------------------------------------------------------
+// S5 — DOM 预览腿吃 Dhampir 求值器（**无 WebGPU 也能跑**）
+// ---------------------------------------------------------------------------
+//
+// `dhampir_project_open` + `dhampir_project_set_subtitles` + `dhampir_project_frame`
+// 只读写 wasm 的线程本地 PROJECT，不碰 GPU（GPU 入口是 attach / draw）。所以无 WebGPU
+// 的机器也能拿到与出片同源的 FrameResult（layers + overlay），DOM 预览的运镜/变换
+// 不再只能由 engine.js 自算。
+//
+// ⚠️ wasm 的 PROJECT 是**模块级单例**：Dhampir WebGPU 引擎正在跑的时候不要在这里再
+//    `open()` —— `dhampir_project_open` 会清 HISTORY / 帧缓存 / 动图缓存。所以 DOM
+//    求值器只在**没进 Dhampir 模式**时用（`domFrameResult` 在 dhampirMode 时直接 null），
+//    入口只有三条：Dhampir 起不来（退回 DOM）、用户点按钮退出 Dhampir、DOM 腿的落盘热重载。
+let domFrameEval = null
+let domFrameEvalLoading = null
+let domFrameEvalReloadTimer = 0
+let domFrameEvalFrameNo = -1
+let domFrameEvalFrame = null
+let domFrameEvalLast = null
+const domFrameEvalReady = ref(false)
+const domFrameEvalError = ref('')
+const domFrameEvalRev = ref(0)
+// 代际 token：每次「开始取工程 / 状态落地」都 +1；await 回来发现已过期就丢弃（后到的旧结果不覆盖新的）。
+let domFrameEvalGen = 0
+// S5 第三段：FrameResult.layers 的 source 是 asset id → 贴纸要 asset.width/height/uri 才能映射
+const domFrameAssets = ref([])
+
+async function domFrameEvalFetch() {
+  const res = await api('/api/polish/dhampir-project', {
+    method: 'POST',
+    label: 'Dhampir 求值工程',
+    body: JSON.stringify({ dir: props.dir }),
+  })
+  if (!res.project || !res.project.timeline) throw new Error('后端没有返回可用的工程')
+  return res
+}
+
+function domFrameEvalApply(res) {
+  const opened = domFrameEval.open(res.project, res.subtitles)
+  if (!opened || opened.ok !== true) {
+    throw new Error('工程没通过 Dhampir 校验：' + JSON.stringify((opened && opened.issues) || []).slice(0, 200))
+  }
+  const tb = res.project.timeline.timebase
+  if (tb && tb.num > 0 && tb.den > 0) dhampirFps.value = tb.num / tb.den
+  dhampirBuildSegments(res.project)
+  domFrameEvalFrameNo = -1
+  domFrameEvalFrame = null
+  domFrameEvalLast = res
+  domFrameAssets.value = res.project.assets || []
+  domFrameEvalRev.value += 1
+  domFrameEvalReady.value = true
+  domFrameEvalError.value = ''
+  domFrameEvalGen += 1 // 状态已落地：此前在飞的 fetch 结果一律作废
+  if (domFrameEval.subtitleFailures.length) {
+    console.warn('[s5] 字幕没登记上（overlay 会缺）：' + JSON.stringify(domFrameEval.subtitleFailures).slice(0, 300))
+  }
+}
+
+async function ensureDomFrameEval() {
+  if (domFrameEval) {
+    // stopDhampir 清过段落表 ⇒ ready 被翻回 false：用最后一份 fetch 结果直接重新 open（不再转译一遍）。
+    if (!domFrameEvalReady.value && domFrameEvalLast) {
+      // ⚠️ 进 Dhampir 模式时不能动共享 PROJECT（wasm 是模块级单例，open 会清 HISTORY/帧缓存/动图缓存）。
+      if (!dhampirMode.value) {
+        try { domFrameEvalApply(domFrameEvalLast) } catch (e) { domFrameEvalError.value = String((e && e.message) || e) }
+      }
+    }
+    return domFrameEval
+  }
+  if (domFrameEvalLoading) {
+    try { return await domFrameEvalLoading } catch (e) { return null }
+  }
+  domFrameEvalLoading = (async () => {
+    const gen = ++domFrameEvalGen
+    const res = await domFrameEvalFetch()
+    // ⚠️ URL 必须先放进变量（同 startDhampir）：字面量动态 import 会被 Rollup 静态解析。
+    const DOM_EVAL_PKG_URL = '/api/polish/dhampir-wasm/pkg/dhampir_wasm.js'
+    const pkgNs = await import(/* @vite-ignore */ DOM_EVAL_PKG_URL)
+    if (typeof pkgNs.default === 'function') await pkgNs.default()
+    // ⚠️ await 之后必须重看模式 + 代际：这一趟里用户可能又点了 Dhampir（startDhampir 已 open 同一个
+    //    wasm 模块的 PROJECT 单例）⇒ 此时再 open 会把引擎的 HISTORY / 帧缓存 / 动图缓存清掉。
+    if (dhampirMode.value || gen !== domFrameEvalGen) return null
+    domFrameEval = createDhampirFrameEval(pkgNs)
+    domFrameEvalApply(res)
+    return domFrameEval
+  })()
+  try {
+    return await domFrameEvalLoading
+  } catch (e) {
+    domFrameEvalError.value = String((e && e.message) || e)
+    console.warn('[s5] DOM 预览的 Dhampir 求值器没起来（继续用 engine.js 自算）：' + domFrameEvalError.value)
+    addClient('warn', '[s5] DOM 预览的 Dhampir 求值器没起来（继续用 engine.js 自算）：' + domFrameEvalError.value, 'preview')
+    return null
+  } finally {
+    domFrameEvalLoading = null
+  }
+}
+
+async function reloadDomFrameEval() {
+  if (!domFrameEval || dhampirMode.value) return
+  const gen = ++domFrameEvalGen
+  try {
+    const res = await domFrameEvalFetch()
+    if (dhampirMode.value || gen !== domFrameEvalGen || !domFrameEval) return // 进了 Dhampir / 已被更新的结果顶掉：别动 PROJECT
+    domFrameEvalApply(res)
+  } catch (e) {
+    if (gen !== domFrameEvalGen) return
+    domFrameEvalError.value = String((e && e.message) || e)
+    console.warn('[s5] DOM 预览的 Dhampir 工程重载失败：' + domFrameEvalError.value)
+  }
+}
+
+/** 当前时刻对应的 FrameResult（DOM 腿专用）。没载入 / 落在被掐掉的区间 → null（回落自算）。 */
+const domFrameResult = computed(() => {
+  domFrameEvalRev.value
+  if (dhampirMode.value || !domFrameEvalReady.value || !domFrameEval) return null
+  let f = null
+  try { f = dhampirFrameAt(current.value) } catch (e) { f = null }
+  if (f === null || f === undefined) return null
+  if (f === domFrameEvalFrameNo) return domFrameEvalFrame
+  let payload = null
+  try { payload = domFrameEval.frame(f) } catch (e) { payload = null }
+  if (!payload || payload.error) return null
+  domFrameEvalFrameNo = f
+  domFrameEvalFrame = payload
+  return payload
+})
+
 /**
  * **底座求值出来的主画面变换**（P1，2026-10-15）—— `null` = 底座没在跑 / 没给这一层。
  *
@@ -2510,6 +2595,20 @@ const vfx = computed(() => videoFxAt(idx.value, current.value))
  *    （那会让漂移永远藏在阈值里，正是这条要治的病）。
  */
 const dhampirBaseCamera = computed(() => {
+  // ⚠️ 底座的 `transform.scale` = **camera zoom × FIT**（`cameraOffset`: `scale = zoom * FIT`；
+  //    FIT = SR.w/srcW，含 `[stage]` 的 padding/scale）。DOM 的 `<video>` 已经由 `object-fit`
+  //    适配过一次 ⇒ 这里必须把 FIT 除掉才能当 CSS `scale()` 的相对倍率用。
+  //    不除的症状：720p 代理 → 1080p 画布 FIT=1.5 ⇒ DOM 预览恒定放大 1.5×（4:3 素材是 4.5×）。
+  const fit = stageFitFactor(props.config, cv.value) || 1
+  const norm = (t) => ({ scale: t.scale / fit, rotationDeg: Number(t.rotation_deg) || 0 })
+  // S5：DOM 腿先吃 wasm 求值器（无 WebGPU 也能有）—— 与出片同源的 FrameResult.layers[].transform。
+  const domFrame = domFrameResult.value
+  if (domFrame) {
+    const t = mainLayerOf(domFrame)?.transform
+    if (t && typeof t.scale === 'number') {
+      return norm(t)
+    }
+  }
   if (!dhampirMode.value || dhampirFrameShown < 0) return null
   // ⚠️ **必须走 `dhampirPkgNs`（wasm 模块命名空间）而不是 `dhampirEngine`（`Engine` 包装对象）**：
   //    包装对象上没有 `dhampir_project_frame` 这个导出 —— 写成 `dhampirEngine.xxx` 恒等于
@@ -2520,10 +2619,12 @@ const dhampirBaseCamera = computed(() => {
   try {
     // 返回值是 **JSON 字符串**（不是对象）—— 底座那侧就是这个形状。
     const payload = JSON.parse(ns.dhampir_project_frame(dhampirFrameShown))
-    const layer = (payload.layers || []).find((l) => l.clip_id === 'main-0') ?? (payload.layers || [])[0]
+    // 两分支共用 mainLayerOf：多段工程是 main-1/main-2，旧 `find('main-0') ?? layers[0]`
+    // 会回退到背景层（它的 scale/rotation 不是主画面的）。
+    const layer = mainLayerOf(payload)
     const t = layer && layer.transform
     if (!t || typeof t.scale !== 'number') return null
-    return { scale: t.scale, rotationDeg: Number(t.rotation_deg) || 0 }
+    return norm(t)
   } catch (e) {
     // 工程没载入 / 形状变了 —— **静默回落到自算**（不抛：读不到不该让预览白屏）
     return null
@@ -2659,8 +2760,64 @@ const capRowsWrapped = computed(() => capRows.value.map((c) => {
   const ring = outerRingShadow(subStyle.value.outer_stroke, capStrokeW.value * w.scale)
   return { ...c, lines, fontScale: w.scale, spans, formStyle, ring }
 }))
-const dmRows = computed(() => danmakuAt(idx.value, current.value))
-const stickers = computed(() => stickersAt(idx.value, current.value))
+// ---------------------------------------------------------------------------
+// S5 第三段 — 贴纸改吃 FrameResult.layers（sticker-* 层）
+// ---------------------------------------------------------------------------
+//
+// 转译器把每张贴纸写成一层：clip_id=`sticker-N`、source=asset id、transform 是
+// **中心坐标**（x = 画面中心起算的像素，y 同）+ scale（含 fit：源尺寸→盒宽）+
+// rotation_deg，opacity 是淡出关键帧。DOM 的贴纸视图要 left/top（左上角）+ 盒宽：
+//   left = W/2 + t.x − (asset.width * t.scale)/2；盒宽 = asset.width * t.scale。
+//
+// ⚠️ emoji 贴纸：转译器找不到图片文件 → DROP，不生成 layer。所以 emoji 仍由
+//    DOM 的 stickersAt 画（`isEmoji` / 无 src 的条目）—— 两种来源拼起来。
+const domStickers = computed(() => stickersAt(idx.value, current.value))
+
+const overlayStickerRows = computed(() => {
+  const fr = domFrameResult.value
+  if (!fr) return null
+  const c = cv.value
+  const byId = new Map((domFrameAssets.value || []).map((a) => [a.id, a]))
+  // DOM 条目的 name 用来对 `stickerFailed` / onStickerError 的键（asset.name 带扩展名）。
+  const domBySrc = new Map(domStickers.value.filter((s) => s.src).map((s) => [s.src, s]))
+  const rows = []
+  for (const l of fr.layers || []) {
+    if (!String(l.clip_id || '').startsWith('sticker-')) continue
+    const asset = byId.get(l.source)
+    if (!asset) continue
+    const t = l.transform || {}
+    const sw = Number(asset.width) || 0
+    const sh = Number(asset.height) || 0
+    const sc = Number(t.scale) || 1
+    const w = sw * sc
+    const h = sh * sc
+    if (!(w > 0 && h > 0)) continue
+    const src = clipMediaUrl(props.pid, props.dir, asset.uri)
+    const hit = domBySrc.get(src)
+    const name = (hit && hit.name) || asset.name || l.source
+    rows.push({
+      key: name,
+      name,
+      src: stickerFailed.value[name] ? '' : src,
+      isEmoji: false, emoji: '',
+      opacity: l.opacity,
+      scale: 1,
+      rot: Number(t.rotation_deg) || 0,
+      x: c.W / 2 + (Number(t.x) || 0) - w / 2,
+      y: c.H / 2 + (Number(t.y) || 0) - h / 2,
+      w, h,
+    })
+  }
+  return rows
+})
+
+const stickers = computed(() => {
+  const ov = overlayStickerRows.value
+  if (!ov) return domStickers.value
+  // emoji 贴纸（转译器不生成 layer）仍由 DOM 的 stickersAt 画。
+  const emoji = domStickers.value.filter((s) => s.isEmoji || !s.src)
+  return [...ov, ...emoji]
+})
 
 /** §5 E3：文字元素在 `t` 时刻的可见集合（读 `process` 写回的落点与样式）。
  *  ⚠️ **2026-10-14 分离之后这里不再需要过滤**：`getElements` 读的 `idx.element`
@@ -2764,6 +2921,131 @@ const texts = computed(() =>
       }
     })
 )
+
+// ---------------------------------------------------------------------------
+// S5 第二段 — 字幕/弹幕的**基础数据**改吃 FrameResult.overlay
+// ---------------------------------------------------------------------------
+//
+// 行文本 / rect / opacity / dy_px / color 都直接来自 `dhampir_project_frame` 的 overlay
+// （与出片同源的 evaluate_overlay 结果）—— 不再由 engine.js 的 subsAt / danmakuAt
+// 重新推一遍位置与透明度。
+//
+// 缺口（overlay 没有的）：逐字变换、逐字动效、逐轨样式（overlay.subtitle_style 只取
+// 首条轨道）、字体族/字重、外圈白环。所以：
+//   · 文字元素仍走 texts（getElements，逐条样式来自 process）；
+//   · 能按文本匹配到 DOM cap 行时，逐字 spans / formStyle 保留；
+//   · 字号/描边/字体继续用 DOM 的 subStyle（与 overlay 的行级数据同源）。
+//   · 这些 DOM 专属增强**明确标注为近似**（UI「DOM 近似」提示 + spike 文档）。
+const overlayView = computed(() => {
+  const fr = domFrameResult.value
+  return fr && fr.overlay ? fr.overlay : null
+})
+
+/** overlay 文本匹配键：去空白（折行/空格差异不该让匹配失败）。 */
+function overlayTextKey(s) {
+  return String(s || '').replace(/\s+/g, '')
+}
+
+const overlayCaptionLines = computed(() => {
+  const ov = overlayView.value
+  if (!ov) return null
+  const c = cv.value
+  // 文字元素仍由 PreviewTextLayer 画（逐条样式来自 process）→ 从 overlay 层排除。
+  // ⚠️ 不能用裸 `includes`：字幕文本碰巧是某个标题的子串（「话题」⊂「今日话题」）就会被整行滤掉。
+  //   overlay 没有 track id，只能靠几何：文字元素的 ASS 用 `origin` = process 写回的盒左上角
+  //   （x/y 百分比）⇒ 每行 `rect.x` 恒 = xPct；字幕是居中排版（rect.x = 0.5 − 宽/2）。
+  //   ⇒ 先要求「同一盒左缘 / 行顶不早于盒顶」（竖排除外：列宽会让 rect.x 偏移），
+  //     再允许「行文本 ⊂ 全文」的折行匹配；文字相等则不需要几何。
+  const elRows = (texts.value || []).map((t) => ({
+    shown: overlayTextKey(t.text),
+    full: overlayTextKey(t.textBody || t.text),
+    x: Number(t.xPct),
+    y: Number(t.yPct),
+    vertical: !!(t.formStyle && t.formStyle.writingMode),
+  })).filter((t) => t.shown || t.full)
+  // 与 DOM cap 行（逐字/形态增强）按文本对位。
+  const byText = new Map()
+  for (const row of capRowsWrapped.value) {
+    for (let li = 0; li < row.lines.length; li += 1) {
+      const line = row.lines[li]
+      const k = overlayTextKey(line.map((p) => p.text || '').join(''))
+      if (k && !byText.has(k)) byText.set(k, { row, li })
+    }
+  }
+  const isTextElementItem = (it) => {
+    const k = overlayTextKey(it.text)
+    if (!k) return false
+    const rx = Number(it.rect.x) * 100
+    const ry = Number(it.rect.y) * 100
+    for (const t of elRows) {
+      if (t.shown === k || t.full === k) return true
+      const atBox = t.vertical || (Math.abs(rx - t.x) <= 0.5 && ry >= t.y - 0.5)
+      if (atBox && (t.full.startsWith(k) || (t.shown && k.startsWith(t.shown)) || t.full.includes(k))) return true
+    }
+    return false
+  }
+  return (ov.items || [])
+    .filter((it) => !isTextElementItem(it))
+    .map((it) => {
+      const hit = byText.get(overlayTextKey(it.text)) || null
+      const row = hit ? hit.row : null
+      const h = Number(it.rect.height) * c.H
+      const fontScale = row ? row.fontScale : 1
+      const fontSize = row
+        ? (subStyle.value.size || 72) * row.fontScale
+        : Math.max(1, h / 1.5)
+      const style = {
+        left: (Number(it.rect.x) * c.W) + 'px',
+        top: (Number(it.rect.y) * c.H + (Number(it.dy_px) || 0)) + 'px',
+        width: (Number(it.rect.width) * c.W) + 'px',
+        opacity: it.opacity,
+        fontSize: fontSize + 'px',
+        color: rgbaCss(it.color),
+        WebkitTextStrokeWidth: (capStrokeW.value * fontScale) + 'px',
+        ...(row ? row.formStyle : {}),
+        ...(row && row.ring ? { textShadow: row.ring } : {}),
+      }
+      let transform = 'none'
+      // ⚠️ overlay 没有逐字/缩放字段：这里只做「静态形态」变换（tilt/squash）。
+      // 旧 DOM 腿的 `c.scale`（事件联动脉冲 subPulse，1.25×）与 `c.yOff` 不再叠 —— Dhampir
+      // 求值里没有 subtitle pulse（转译器只把它做成视频层缩放）；预览要跟成片同源，若把
+      // subPulse 加回来，DOM 会显示一个成片里不存在的「弹一下」。这是有意与 HEAD 不同。
+      if (row && (row.styleAnimName || row.animName)) {
+        transform = textTiltTransform({
+          yOff: 0, scale: 1, style: subStyle.value,
+          animName: row.styleAnimName || row.animName,
+        })
+      }
+      return { text: it.text, style, transform, line: hit ? hit.line : null }
+    })
+})
+
+/** 弹幕：overlay.danmaku 的 rect 是**这一帧**的滚动位置（比 danmakuAt 自算权威）。 */
+const overlayDmRows = computed(() => {
+  const ov = overlayView.value
+  if (!ov) return null
+  const c = cv.value
+  return (ov.danmaku || []).map((d) => ({
+    text: d.text,
+    x: Number(d.rect.x) * c.W,
+    y: Number(d.rect.y) * c.H + (Number(d.dy_px) || 0),
+    opacity: d.opacity,
+    color: rgbaCss(d.color),
+  }))
+})
+
+const dmRows = computed(() => overlayDmRows.value ?? danmakuAt(idx.value, current.value))
+
+/** DOM 腿是否正走 Dhampir 求值（求值器已就绪）→ 用于 UI 的「近似」标注。
+ *  ⚠️ 不能判 `!!overlayView`：overlay 在没有活跃文字时整个键缺省（host_api 的 Option），
+ *  那样标注会随每段字幕起止反复挂/卸（demo 721 帧里 139 帧无 overlay、切换 10 次）→ 闪烁 + 布局跳。
+ *  也不看当前帧（`domFrameResult` 在屏蔽区间会是 null）—— 看求值器是否就绪。 */
+const overlayLegActive = computed(() => !dhampirMode.value && domFrameEvalReady.value)
+
+const OVERLAY_LEG_TIP =
+  'DOM 预览（无 WebGPU 时的回退）：字幕/弹幕的行、位置、透明度与颜色来自 FrameResult.overlay；' +
+  '贴纸与主画面运镜（scale/rotation，已剥掉 stage FIT）来自 FrameResult.layers；' +
+  '逐字变换、逐字动效、逐轨样式、外圈白环、flash/noise/vignette/overlay 特效等仍是 engine.js 的 DOM 近似。'
 
 /** 元素纵向档位（`pos`）→ `top` 百分比。
  *
@@ -2925,14 +3207,16 @@ const dmFontFamily = computed(() => fontFamilyFor(props.fonts, dmStyleCfg.value.
 
 /** **这一帧的运镜态**（反解与画面变换**共用一份**）。`scale` 底座值优先（与 `videoStyle` 同序），
  *  `oxPct/oyPct` = 不动点（画布百分比，即 `videoStyle` 的 `transformOrigin`）。
- *  ⚠️ 选框态只复位 **DOM** 那条腿的变换，底座画布里的运镜照旧 ⇒ 有底座值时仍然反解。 */
+ *  ⚠️ 选框态（selectMode）画面被 `videoStyle` 复位成 none ⇒ 这里也直接返回 scale 1。 */
 const pickCamera = computed(() => {
   const f = vfx.value
+  const c = cv.value
+  // 框选布局模式：`videoStyle` 把画面 transform 复位成 none（运镜/摇摆都不叠）⇒ 反解必须用 1。
+  // ⚠️ 不能用「base 为空」当判据：S5 之后 DOM 腿也有 base（Dhampir 求值），那会拿 zoom 去反解。
+  if (props.selectMode) return { scale: 1, oxPct: (f.camera.ox / c.W) * 100, oyPct: (f.camera.oy / c.H) * 100 }
   const sway = handheldSway(current.value, f.camera.handheld)
   const base = dhampirBaseCamera.value
-  const domReset = props.selectMode && !base
-  const scale = (base ? base.scale : props.selectMode ? 1 : f.zoom) * (domReset ? 1 : sway.scale)
-  const c = cv.value
+  const scale = (base ? base.scale : f.zoom) * sway.scale
   return { scale, oxPct: (f.camera.ox / c.W) * 100, oyPct: (f.camera.oy / c.H) * 100 }
 })
 
@@ -3995,7 +4279,15 @@ watch(() => props.persistedConfig, (cfg) => {
   ])
   if (key === dhampirCfgKey) return
   dhampirCfgKey = key
-  if (!dhampirMode.value || !dhampirEngine) return
+  if (!dhampirMode.value) {
+    // S5：DOM 腿的求值工程也随落盘更新（与 Dhampir 热重载同一个指纹与节奏）。
+    if (domFrameEval && domFrameEvalReady.value) {
+      if (domFrameEvalReloadTimer) clearTimeout(domFrameEvalReloadTimer)
+      domFrameEvalReloadTimer = setTimeout(() => { domFrameEvalReloadTimer = 0; reloadDomFrameEval() }, 150)
+    }
+    return
+  }
+  if (!dhampirEngine) return
   // ⚠️ **换片段期间由 `switchDhampirClip` 负责那一次工程替换**（它本身就是"取新片段工程"）：
   // 这里再排一次热重载就是把同一份工程开两遍（还有一次会把**换到一半**的状态顶掉）。
   if (dhampirSwitching || dhampirSwitchPending) return
@@ -4065,6 +4357,8 @@ function diagSample() {
 // ===== 默认进 Dhampir（用户要求：默认为 dhampir；旧预览暂时禁用）=====
 // 另起一个 onMounted（Vue 允许多个 ✓）：挂载后自动切一次，失败由 toggleDhampir 的 catch 接住 ✓
 onMounted(() => {
+  // S5：没有 WebGPU 的机器从第一帧起就该用 Dhampir 求值器（纯 CPU，不需要 GPU）。
+  if (!navigator.gpu) ensureDomFrameEval()
   setTimeout(() => {
     if (!dhampirMode.value && !dhampirError.value) toggleDhampir()
   }, 300)
@@ -4103,7 +4397,73 @@ watch(() => [props.dir, subStyle.value.font], ([dir, font]) => {
   if (font) ensureFontFace(null, dir, font, { onDebug: (m) => addClient('debug', m, 'preview') })
 }, { immediate: true })
 
-defineExpose({ seekTo, togglePlay, pause })
+// host_api 8：把 Dhampir 文档命令导出暴露给文档层编辑器。
+// Dhampir 模式走 dhampirPkgNs；DOM 求值腿（无 WebGPU，dhampirPkgNs 被 stopDhampir 清掉）走 domFrameEval 的转发。
+// 不另写规则：全部原样转发 wasm 导出；rev / 校验仍由 wasm 决定。
+function resetDomFrameEvalCache() {
+  domFrameEvalFrameNo = -1
+  domFrameEvalFrame = null
+  domFrameEvalRev.value += 1
+}
+
+function commandSpecs() {
+  const fn = dhampirPkgNs && dhampirPkgNs.dhampir_command_specs
+  if (typeof fn === 'function') return fn()
+  if (domFrameEval && typeof domFrameEval.commandSpecs === 'function') return domFrameEval.commandSpecs()
+  return '[]'
+}
+function editorState() {
+  const fn = dhampirPkgNs && dhampirPkgNs.dhampir_editor_state
+  if (typeof fn === 'function') return fn()
+  if (domFrameEval && typeof domFrameEval.editorState === 'function') return domFrameEval.editorState()
+  return 'null'
+}
+// N3：属性面板 / 关键帧菱形用的 ParamSpec schema（ElementTypeSpec.props + EffectSpec.params）。
+function editorSchema() {
+  const fn = dhampirPkgNs && dhampirPkgNs.dhampir_editor_schema
+  if (typeof fn === 'function') return fn()
+  if (domFrameEval && typeof domFrameEval.editorSchema === 'function') return domFrameEval.editorSchema()
+  return '{}'
+}
+function commandApply(commandId, argsJson, baseRev) {
+  const fn = dhampirPkgNs && dhampirPkgNs.dhampir_command_apply
+  let raw = null
+  if (typeof fn === 'function') raw = fn(commandId, argsJson, baseRev)
+  else if (domFrameEval && typeof domFrameEval.commandApply === 'function') raw = domFrameEval.commandApply(commandId, argsJson, baseRev)
+  if (raw == null) return null
+  // 命令改了 wasm PROJECT：DOM 腿按帧号的缓存（helper + 组件两层）都要作废，否则预览是旧帧。
+  if (!dhampirMode.value) resetDomFrameEvalCache()
+  return raw
+}
+function projectUndo() {
+  const fn = dhampirPkgNs && dhampirPkgNs.dhampir_project_undo
+  let raw = null
+  if (typeof fn === 'function') raw = fn()
+  else if (domFrameEval && typeof domFrameEval.undo === 'function') raw = domFrameEval.undo()
+  if (raw == null) return null
+  if (!dhampirMode.value) resetDomFrameEvalCache()
+  return raw
+}
+function projectRedo() {
+  const fn = dhampirPkgNs && dhampirPkgNs.dhampir_project_redo
+  let raw = null
+  if (typeof fn === 'function') raw = fn()
+  else if (domFrameEval && typeof domFrameEval.redo === 'function') raw = domFrameEval.redo()
+  if (raw == null) return null
+  if (!dhampirMode.value) resetDomFrameEvalCache()
+  return raw
+}
+
+// 原样转发 dhampir_project_doc() 的 JSON 字符串（无工程 = 'null'）。
+// Dhampir 模式用 dhampirPkgNs；DOM 求值腿用它自己的命名空间。
+function projectDoc() {
+  const fn = dhampirPkgNs && dhampirPkgNs.dhampir_project_doc
+  if (typeof fn === 'function') return fn()
+  if (domFrameEval && typeof domFrameEval.doc === 'function') return domFrameEval.doc()
+  return 'null'
+}
+
+defineExpose({ seekTo, togglePlay, pause, commandSpecs, editorState, editorSchema, commandApply, projectUndo, projectRedo, projectDoc })
 
 /** 换片段（`props.dir` 变了）：**原地**把 Dhampir 那条腿换到新片段上。
  *
@@ -4115,6 +4475,8 @@ defineExpose({ seekTo, togglePlay, pause })
  */
 watch(() => props.dir, (dir, old) => {
   if (!dir || dir === old) return
+  // S5：DOM 腿（没进 Dhampir）也要把求值工程换到新片段。
+  if (!dhampirMode.value && domFrameEval) reloadDomFrameEval()
   switchDhampirClip()
 })
 function pause() {
@@ -4129,6 +4491,7 @@ function pause() {
   position: absolute; inset: 0; width: 100%; height: 100%;
   object-fit: contain; background: #000; z-index: 40;
 }
+
 /* A3 诊断 HUD（只有 `?diag=1` 才在 DOM 里）。`pointer-events:none`：它盖在舞台上，
    绝不许抢走框选 / 点选 / 播放那些指针事件；z-index 高于定格遮罩(60)，免得查问题时被它自己盖住。 */
 .dhampir-hud {
@@ -4136,6 +4499,7 @@ function pause() {
   padding: 4px 6px; border-radius: 4px; background: rgba(0, 0, 0, .62); color: #fff;
   font: 11px/1.5 ui-monospace, Consolas, 'Courier New', monospace; white-space: pre;
 }
+
 /* 素材宿主。
  *
  * # `<video>` 这一半
@@ -4163,32 +4527,42 @@ function pause() {
   position: absolute; left: 0; top: 0; width: 1px; height: 1px;
   opacity: 1; pointer-events: none; overflow: hidden; z-index: 50;
 }
+
 .dhampir-hosts img {
   position: fixed; right: 0; bottom: 0; width: 1px; height: 1px;
   opacity: 1; pointer-events: none;
 }
+
 /* Dhampir 加载门帘：铺满舞台、压在**定格遮罩（60）之上**。
    ⚠️ `pointer-events:none` —— 门帘只负责「说清在等什么」，「不许播」由按钮置灰 + `togglePlay` 那道闸负责
    （否则框选 / 点选那两层会被它挡掉）。
    ⚠️ 颜色写死在这里是**有意的**：它盖在视频上，必须与主题无关（浅色主题下也不能变成白底黑字）——
-   与 `.dhampir-canvas{background:#000}` / `.stage{background:#000}` 同一条口径。 */
+   与 `.dhampir-canvas{background:#000}
+` / `.stage{background:#000}
+` 同一条口径。 */
 .dhampir-loading {
   position: absolute; inset: 0; z-index: 70;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   background: rgba(0, 0, 0, .62); color: #fff; font-size: 13px; text-align: center;
   pointer-events: none;
 }
+
 .dhampir-loading .dl-text { font-weight: 600; }
+
 .dhampir-loading .dl-spin {
   width: 22px; height: 22px; border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, .28); border-top-color: #fff;
   animation: dl-spin .8s linear infinite;
 }
+
 @keyframes dl-spin { to { transform: rotate(360deg); } }
+
 .dhampir-bar {
   display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap;
 }
+
 .polish-preview { width:100%; }
+
 /* 预览尺寸：宽度由「可用高度」反推（16:9），并随视口收缩 —— 目标是最大化窗口下
    预览尽量大、时间轴基本同屏。540px ≈ 其余固定部分之和（面包屑 66 + 内容 padding 18 +
    紧凑页头 ~38 + 片段卡条 1 行 ~105 + 编辑区上边距 16 + 预览卡头/控制条 ~93 + 左列间距 16
@@ -4200,35 +4574,54 @@ function pause() {
 .stage { position:relative; width:min(100%, calc(clamp(170px, 100vh - 540px, 620px) * var(--stage-ratio, 1.7778)));
   aspect-ratio:var(--stage-ar, 16/9); margin:0 auto; background:#000; border-radius:14px; overflow:hidden;
   box-shadow:0 6px 18px rgba(0,0,0,.10); }
+
 .stage:fullscreen { width:100%; border-radius:0; }
+
 .bg-video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
   filter:blur(var(--bg-blur, 28px)) brightness(0.5) saturate(1.15);
   transform:scale(var(--bg-img-scale, 1.187)); max-height:none; margin:0; border-radius:0; }
+
 /* 画面构成（`_canvas.stage` 驱动）：主画面按比例放进 .fit-box，留边由背景层/舞台底色补 */
 .video-wrap { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
   overflow:hidden; padding:var(--stage-pad, 0%); }
+
 .fit-box { position:relative; transform-origin:center center; transform:scale(var(--stage-scale, 1)); }
+
 .video-wrap.axis-fill .fit-box { width:100%; height:100%; }
+
 .video-wrap.axis-x .fit-box { height:100%; max-width:100%; aspect-ratio:var(--src-ar, 16 / 9); }
+
 .video-wrap.axis-y .fit-box { width:100%; max-height:100%; aspect-ratio:var(--src-ar, 16 / 9); }
+
 .video-wrap.stage-center { justify-content:center; align-items:center; }
+
 .video-wrap.stage-left { justify-content:flex-start; }
+
 .video-wrap.stage-right { justify-content:flex-end; }
+
 .video-wrap.stage-top { align-items:flex-start; }
+
 .video-wrap.stage-bottom { align-items:flex-end; }
+
 .source-video { width:100%; height:100%; max-height:none; margin:0; border-radius:0; object-fit:cover; will-change:transform,filter; }
+
 /* A/B 双缓冲里**台下那块**（备用）：1px 仍留在渲染树里 —— `display:none` 的 video 会停止解码，
    而"预滚"要的正是解码。见模板里那段说明。 */
 .source-video-standby { position:absolute; left:0; top:0; width:1px; height:1px; opacity:1; pointer-events:none; }
+
 .corner-glow { position:absolute; inset:0; z-index:1; pointer-events:none; opacity:0; transition:opacity 1s; }
+
 .corner-glow .gb { position:absolute; bottom:-60px; right:-60px; width:260px; height:260px; border-radius:50%; background:radial-gradient(circle,rgba(0,212,255,0.12),transparent 70%); filter:blur(50px); }
+
 .stage:hover .corner-glow { opacity:1; }
+
 /* ⚠️ `z-index:6` = **压在定格遮罩（5）之上、覆盖层（10）之下**。
    遮罩拍的是"视频像素"（快照里没有这几层 CSS 特效），不抬到 6 的话，跳屏蔽区间那 200~700ms 里
    flash / color / hue / vignette / noise 会**整块消失再回来** —— 又是一次眨眼。
    它们的值都由被冻住的 `current` 算出来（定格期间不变），所以实时画在上面与拍进快照等价。
    正常播放时没有任何视觉变化：仍然在视频之上、字幕/弹幕/贴纸之下。 */
 .fx { position:absolute; inset:0; pointer-events:none; z-index:6; }
+
 /* ⚠️ `noise`（§20 真黑白噪点）—— 曾经这里是 `background:#fff` 的**纯白薄纱**，
    而成片腿（`templates/index.html:1124` 的 DOM 路径 / `:2066` 的 canvas 路径）早已是**真噪声**。
    两边不一致 = 「预览看到白纱、成片看到真噪点」—— 本仓明令禁止的「预览与成片分叉」，
@@ -4239,113 +4632,87 @@ function pause() {
    ⚠️ 成片 DOM 层写的是 `z-index:3`，这里必须保持 `6`（`.fx` 那条注释说明了原因：要压在定格遮罩
    `z-index:5` 之上，否则跳屏蔽区间时整块闪没）—— 这条**差异是有意的**，不要"对齐"成 3。 */
 .fx-noise { mix-blend-mode:overlay; }
+
 .fx-color { opacity:0; }
+
 
 /* 虚拟 overlay（默认 1920×1080，随 `_canvas` 由 --ov-w/--ov-h 代入）：top:0 left:0 后由 scale 定位中心 */
 .overlay-space { position:absolute; top:50%; left:50%; width:var(--ov-w, 1920px); height:var(--ov-h, 1080px); transform-origin:center center; pointer-events:none; z-index:10; }
+
 /* 定格遮罩：画布 1 像素 = 1 CSS 像素（坐标照 `getBoundingClientRect` 的相对位置画，不乘 DPR）。
    `inset:0` 铺满舞台 —— 连模糊底与黑边一起冻住，seek 期间舞台不会有第二处闪黑。 */
 .freeze-frame { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-.sticker-layer { position:absolute; inset:0; overflow:hidden; }
-.sticker-el { position:absolute; width:var(--sticker-s, 280px); height:var(--sticker-s, 280px); display:flex; align-items:center; justify-content:center; }
-.sticker-el img { width:100%; height:100%; object-fit:contain; }
-.sticker-emoji { font-size:var(--sticker-emoji, 200px); line-height:var(--sticker-s, 280px); text-align:center; font-family:'Noto Color Emoji','Apple Color Emoji','Segoe UI Emoji',sans-serif; }
-/* §5 E3 文字元素层。落点由内联 style 给（`left/top` 百分比，**`process` 写回的值**）。
-   ⚠️ 居中用独立的 `translate` 属性、**不放进内联 `transform`** ——
-      内联 transform 承载动画（scale/rotate），两者写同一个属性会互相覆盖
-      （表现就是"字的位置突然跳掉"或"缩放不动"，且不报错）。 */
-.text-layer { position:absolute; top:0; left:0; width:var(--ov-w, 1920px); height:100%; pointer-events:none; }
-/* ⚠️⚠️ **`translate:-50% -50%` 已删（2026-10 修）** —— `process` 写回的 `x`/`y` 是**盒子左上角**，
-   不是中心：`Pick` 的字段注释就写着「贴纸盒子左上角（帧像素）」（`placement.rs:904`），
-   写回走同一个 `x_pct()`/`y_pct()`；同层的 `.sticker-el` 也正是 `left/top` **不居中**。
-   带着 `-50% -50%` 的后果：文字**以落点为心**摆，左半边整块跑到画布外 ——
-   实测 `left:2%` + 宽 758px 时，画面上只剩「中的文字元素」，而完整的是「这就是传说中的文字元素」。
-   **既不报错也不裁切**（`.text-layer` 是 `overflow:visible`），只是默默缺半句。
-   ⚠️ 居中的活儿 Rust 那边算落点时就做了（它按**排版后的真盒子**挑不重叠的点）——
-   前端再加一次 = 同一件事做两遍、且第二遍是错的。 */
-/* ⚠️⚠️ **用了 `pos` 档位时要再抬回半个字高**（问题 ①b 的止血版，2026-10-14）。
-   只用 `top:50%` 是"文字**顶部**落在 50% 处"，看着**明显偏下** —— 用户会以为"居中档坏了"。
-   抬半行之后 `center` 才是真的垂直居中；对 `top`/`bottom` 也无害（那里 `top` 只是个边距）。
-   ⚠️ 用 **`translate` 属性**（不是 `transform`）：模板上那串 `textTiltTransform`
-      已经占了 `transform`，两者是**不同属性**、天然正交（不会互相盖掉）。
-   ⚠️ 只对**有 `pos`** 的元素生效（`:not([data-pos])` 的旧路径**一个字节都不动**，R4）。 */
-.text-el[data-pos] { translate: 0 -50%; }
-.text-el { position:absolute; white-space:pre; line-height:1.15;
-           /* ⚠️ **绕中心**（T4）：倾斜与压缩都绕元素自己的中心，与 Dhampir 的
-              `blit_affine`（`c_src = 位图中心`、`c_out = 落点中心`）同口径。
-              这行**必须显式写**：默认值虽然也是 `50% 50%`，但它是"碰巧对"——
-              哪天 `.text-el` 上多一条 `transform-box`/padding 类改动就会静默漂走，
-              而症状只是"字的位置偏了一点"（本仓 `docs/plan/` 里这类漂移有先例）。
-              同 `.fit-box` / `.overlay-space` 的既有写法。 */
-           transform-origin:center center;
-           transform-origin:center center;
-           /* 同 `.cap` / `.dm`：`app.css` 的 `*{font-family:var(--font)}` 是**直接命中**，
-              会盖掉父层继承的字体栈（那个栈是"预览与成片同源"的唯一通道）⇒ 必须 inherit。 */
-           font-family:inherit;
-           /* 与出片侧 ASS 的描边同口径：先描边后填充。
-              ⚠️ 底衬（T6）是**背景色**，天然在字形之下 ⇒ `paint-order` 不影响它，
-                 不需要为它另开一层。 */
-           paint-order:stroke fill;
-           /* T6 底衬：圆角随字号走，避免小字上显得方硬。 */
-           border-radius:0.08em; }
+
 .danmaku-layer { position:absolute; top:0; left:0; width:var(--ov-w, 1920px); height:var(--dm-h, 540px); overflow:hidden; }
-/* ⚠️ **禁止合成加粗**（2026-10-16）：出片那条腿（底座 + libass）**不合成**粗体 ——
-   它按 `font_weight >= 600` 去找 `--font-bold-file`，没有就用**常规体**画；
-   而浏览器在字体没有粗体字面时**会合成**（把笔画撑粗）⇒ **预览比成片粗一圈**，
-   而两边各自的截图/单测都正常 —— 又一个"两边各自看都对"的分叉。
-   库里那支自带 `Noto Sans SC` 只有 Regular ⇒ **默认配置就命中这条**（四档预设的字重
-   在成片里本来就是空的，实测：`source` 写 900 与 400 的成片逐像素相同）。
-   ⇒ 预览这一侧显式关掉合成，让两边都显示常规体（真实观感）。
-   要真正有粗体：往字体库放一支 Bold（`find_font` 会按 `<族名> Bold` 找它），或随包内嵌。
-   ⚠️ 与封面侧同一条口径：Takumi 那边也是显式关掉合成加粗（`TAKUMI_TITLE_LAYER_CSS`）。 */
-.cap, .dm, .text-el { font-synthesis: none; }
+
+.dm { font-synthesis: none; }
+
 .dm { position:absolute; white-space:nowrap; font-weight:600; -webkit-text-stroke:2px #000; paint-order:stroke fill;
       /* ⚠️ 必须 inherit：`app.css` 的 `*{font-family:var(--font)}` 是**直接命中**本元素的声明，
          **压过**父层 `.danmaku-layer` 的内联 font-family（继承值永远输给本元素的任何声明）
          ⇒ 不写 inherit 时「弹幕字体」这一项**一点效果都没有**、也不报错。
          量宽（`measureDanmakuWidths`）与这里必须同一个族，否则弹幕没滚到边就消失。 */
       font-family:inherit; }
-.captions { position:absolute; bottom:var(--cap-bottom, 80px); left:var(--cap-left, 120px); width:var(--cap-w, 1680px); }
-.cap { position:relative; text-align:center; padding:14px 0; font-weight:700; line-height:1.5;
-       -webkit-text-stroke:12px #403c3b; paint-order:stroke fill;
-       /* 同 `.dm`：`*{font-family:var(--font)}` 会盖掉父层 `.captions` 的字体栈
-          （那个栈由 `fetchFonts().fallback_stack` 透传，是"预览与成片同源"的**唯一通道**）。 */
-       font-family:inherit; }
-/* A5 折行：每行一个块级 nowrap 行 —— 断行由 wrapCaptionParts 决定（与出片一致） */
-.cap-line { display:block; white-space:nowrap; }
-.cap .hl { color:var(--hl-color, #f56b41); }
+
 
 /* ---- 框选布局覆盖层：盒子外用超大 box-shadow 压暗，突出选框 ---- */
 .sel-layer { position:absolute; inset:0; z-index:70; cursor:crosshair; touch-action:none; }
+
 .sel-box { position:absolute; border:1.5px solid var(--main-deep); cursor:move;
   box-shadow:0 0 0 9999px rgba(0,0,0,.42); }
+
 .sel-tag { position:absolute; top:4px; left:6px; padding:2px 10px; border-radius:var(--r-full);
   background:var(--main-soft); color:var(--pink-text); font-size:11px; white-space:nowrap; }
+
 .sel-h { position:absolute; width:12px; height:12px; border-radius:3px; background:#fff;
   border:1.5px solid var(--main-deep); }
+
 .h-nw { left:-6px; top:-6px; cursor:nwse-resize; }
+
 .h-n { left:50%; top:-6px; margin-left:-6px; cursor:ns-resize; }
+
 .h-ne { right:-6px; top:-6px; cursor:nesw-resize; }
+
 .h-w { left:-6px; top:50%; margin-top:-6px; cursor:ew-resize; }
+
 .h-e { right:-6px; top:50%; margin-top:-6px; cursor:ew-resize; }
+
 .h-sw { left:-6px; bottom:-6px; cursor:nesw-resize; }
+
 .h-s { left:50%; bottom:-6px; margin-left:-6px; cursor:ns-resize; }
+
 .h-se { right:-6px; bottom:-6px; cursor:nwse-resize; }
+
 
 /* ---- 点选落点覆盖层（贴纸「固定」）：**不压暗**（要能看清画面挑落点），
    只给一个十字落点 + 中心提示；光标变十字表示可点 ---- */
 .point-layer { position:absolute; inset:0; z-index:70; cursor:crosshair; touch-action:none; }
+
 .point-tag { position:absolute; top:6px; left:8px; padding:2px 10px; border-radius:var(--r-full);
   background:var(--main-soft); color:var(--pink-text); font-size:11px; white-space:nowrap; }
+
 /* 贴纸真实占位框（边长 280×短边倍率，**以锚点为中心**）：虚线框 + 中心一个点，便于对齐 */
 .point-box { position:absolute; border:1.5px dashed var(--main-deep); background:rgba(255,255,255,.12);
   border-radius:4px; pointer-events:none; box-sizing:border-box; }
+
 .point-dot { position:absolute; left:50%; top:50%; width:12px; height:12px; margin:-6px 0 0 -6px;
   border-radius:50%; background:#fff; border:2px solid var(--main-deep); }
 
+
 .preview-controls { display:flex; align-items:center; gap:8px; margin-top:10px; }
+
 .time-label { min-width:96px; text-align:right; }
+
 .vol { width:80px; flex:none; padding:0; border:none; background:transparent; }
+
 /* 音量的滑块外观统一由 app.css 的 input[type=range] 提供（这里不再覆盖，避免两套外观） */
 button:disabled { opacity:.45; cursor:not-allowed; }
+
+/* S5 overlay 字幕层：一行一个绝对定位盒子（rect 来自 FrameResult.overlay，归一化 → 画布像素）。 */
+.ov-captions { position:absolute; inset:0; }
+.ov-cap { position:absolute; white-space:nowrap; text-align:center; font-weight:700; line-height:1.5;
+          font-synthesis:none; paint-order:stroke fill; font-family:inherit; }
+.ov-cap .hl { color:var(--hl-color, #f56b41); }
+.overlay-leg-note { margin-top:4px; }
+
 </style>

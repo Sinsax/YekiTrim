@@ -145,7 +145,10 @@ ok(/source: EMOJI/.test(src) && /keyword: EMOJI/.test(src),
 // ⑧ TimelineEditor 的接线（两个载体各一次）
 // ---------------------------------------------------------------------------
 {
-  const tl = strip(readFileSync(TL, 'utf8'))
+  // S6：属性面板在 TimelinePropsPanel —— 两个 SFC 的源码拼起来判（接线仍在原处）。
+  const tl = strip(readFileSync(TL, 'utf8') + '\n'
+    + readFileSync(join(ROOT, 'webui', 'src', 'components', 'polish', 'timeline', 'TimelinePropsPanel.vue'), 'utf8')
+    + '\n' + readFileSync(join(ROOT, 'webui', 'src', 'components', 'polish', 'timeline', 'TimelineLaneTracks.vue'), 'utf8'))
   const nErr = (tl.match(/:lib-error="stickerLibError"/g) || []).length
   const nRetry = (tl.match(/@retry-lib="loadPickers"/g) || []).length
   ok(nErr === 2, '⑧ 两个贴纸载体都要传 :lib-error，实得 ' + nErr)

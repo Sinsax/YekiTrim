@@ -3,7 +3,7 @@
 // ## 定位（决策 D-1，2026-11-24 用户拍板；整改 T15 把口径写在这里）
 //
 // **它不是出片路径**。真实出片 = `tools/polish-to-dhampir.mjs` 把 `polish.toml` 转译成底座工程 → 底座渲染；
-// 真值方向 = **转译器 + `yekitrim-render-core/src/timeline.rs` 的时间线数学**。
+// 真值方向 = **转译器 + Dhampir 求值**；旧 `render-core/timeline.rs` CPU 参考已删（2026-12-25 S3）。
 // 这条腿存在的唯一理由是「没有 WebGPU 的机器上还能看个大概」，所以：
 //   · **允许视觉细节差异**：噪点图案、部分特效强度、合成/滤镜细节可能与成片不同；
 //   · **数值必须对得上**：时刻 / 时长 / 落点 / 描边宽度 / 档位倍率这类**语义**仍逐值对拍
@@ -264,7 +264,7 @@ function stickerGeom(idx) {
 }
 // 把**盒子左上角**钳进安全区（与 templates/index.html 的 stickerBox 逐行对应）。
 // ⚠️ 只钳左上角；上浮量在本函数之外叠加 —— 出片侧是 GSAP transform（作用在已钳制
-// 的位置之后），GPU 侧（timeline.rs）同样是"先钳中心再叠 y_off"。别再改回"先加 yOff 再钳"。
+// 的位置之后），旧 GPU 侧同样是"先钳中心再叠 y_off"。别再改回"先加 yOff 再钳"。
 function clampSticker(g, left, top) {
   return {
     x: Math.max(g.m, Math.min(g.cv.W - g.s - g.m, left)),
@@ -1899,7 +1899,7 @@ export function camFactor(label, camStyle) {
 
 // ---- 手持摇摆（运镜的附加变种，`Event::Camera::handheld`） ----
 // 与 yekitrim-render-core 的 `types::handheld_sway`、模板 `handheldSway` **逐值同源**
-// （Rust↔JS 由 `timeline.rs::handheld_sway_matches_js_reference` 钉住，
+// （Rust↔JS 由 `types.rs::handheld_sway_matches_js_reference` 钉住，
 // 模板/engine 两个 JS 副本由 `webui/scripts/check-handheld.mjs` 对拍）。
 // 位移单位 = 1920×1080 输出像素（预览里画布 px 与 CSS px 同构，直接当 px 用）；
 // 倾斜是度，绕聚焦中心；波形纯 `t` 的函数（无累积状态 → 跳帧/seek 结果一致）。
@@ -2086,8 +2086,8 @@ export function overlayFadeStop(color) {
   return 'transparent' // 认不出的（命名色等）偏暗，但至少有东西
 }
 
-// 覆盖层「渐变」的有效色档 —— 与 Rust `timeline.rs::overlay_stops` 逐条对齐。
-// 四处实现必须同改：本文件、timeline.rs、crates/yekitrim-polish/templates/index.html（出片权威路径）、
+// 覆盖层「渐变」的有效色档 —— 与 `templates/index.html::overlayStops` 逐条对齐。
+// 契约见 docs/plan/overlay-stops-contract.md；现役两处实现必须同改：本文件、crates/yekitrim-polish/templates/index.html（出片权威路径）、
 // webui/src/components/PolishPreview.vue（用本文件的 gradientCss）。
 //
 // **保证 ≥2 档且无空串**：canvas 按 i/(n-1) 铺档，n==1 是 0/0=NaN（抛 IndexSizeError，
@@ -2524,7 +2524,7 @@ export function danmakuAt(idx, t) {
 ///
 /// ⚠️ **`kind === "sticker"` 的元素直接复用 [`stickersAt`]**：把这一类的形状换成贴纸
 /// （关键词在 `text` 里，搬到 `keyword`）再走同一条求值 —— 弹出/上浮/淡出的时序
-/// 在四处实现里逐值对齐过（模板 canvas、模板 DOM、本文件、`timeline.rs`），
+/// 在现役实现里逐值对齐过（模板 canvas、模板 DOM、本文件），
 /// 重写一份必然漂移，而漂移的症状是"预览与成片不一样"。
 ///
 /// ⚠️⚠️ **`kind === "text"` 现在也画了**（2026-10-12 接通，§5 E3 预览侧）。
@@ -2656,6 +2656,9 @@ export function getElements(idx, t) {
         src: '',
         isText: true,
         text: shownText,
+        // 全文（未按打字机截断）。S5 的 overlay 去重要用：overlay 的行是全文/前缀，
+        // 只有 `text`（shownText）会把「同一文字元素的两行」判成不同文本。
+        textBody: String(e.textBody ?? ''),
         style: e.textStyle,
         xPct: e.textX,
         yPct: e.textY,
@@ -2827,7 +2830,7 @@ export function stickersAt(idx, t) {
 
     // 位置：百分比 → 画布像素。manual 的锚点是**盒子中心**、auto 的事件 x/y 是**盒子左上角**，
     // 统一换成左上角再钳进安全区；上浮量在钳制**之后**叠加（出片侧是 GSAP transform，
-    // GPU 侧 timeline.rs 也是"先钳再叠"）。
+    // 旧 GPU 侧也是"先钳再叠"）。
     const anc = stickerAnchor(idx, e.ev)
     const g = stickerGeom(idx)
     let left = pctPx(anc.x, g.cv.W)

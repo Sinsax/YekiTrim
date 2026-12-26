@@ -767,14 +767,14 @@ pub struct Readiness {
 /// 但不能更旧。比 `!=` 宽松是刻意的：底座加端点/加字段属兼容变更，不该被旧宿主拦下。
 /// 改值时同步 `crates/xtask/src/main.rs` 的 `MIN_DHAMPIR_PROJECT_SCHEMA`（xtask 不依赖
 /// 本 crate，两边各有文本钉子测试防漂移）。
-pub const MIN_PROJECT_SCHEMA: u32 = 1;
+pub const MIN_PROJECT_SCHEMA: u32 = 2;
 
 /// 本仓调用的底座 wasm 导出面**下限**（`VERSION` 的 `host_api=`）。
 ///
 /// 为什么必须有这条（review polish.md E4c）：以前 `readiness` 只把 `VERSION` 的两个字段
 /// **印出来**、不与任何最小值比较 —— 装了旧底座时 `/api/health.dhampir_ready` 仍是 true，
 /// 只有真出片（schema 由底座自检）或浏览器读 wasm 才发现。下界把它变成**渲染前一句话**。
-pub const MIN_HOST_API: u32 = 6;
+pub const MIN_HOST_API: u32 = 9;
 
 /// 对照 `VERSION` 文本算契约下界问题（**纯函数，为了可测** —— 真环境没法"假装底座更旧"）。
 ///
@@ -2065,7 +2065,7 @@ fn link_or_copy(src: &Path, dst: &Path) {
             std::fs::write(preview.join("pkg/dhampir_wasm.js"), b"// glue").unwrap();
             std::fs::write(preview.join("pkg/dhampir_wasm_bg.wasm"), b"\0asm").unwrap();
         }
-        std::fs::write(root.join("VERSION"), "project_schema=1\ngit=test\n").unwrap();
+        std::fs::write(root.join("VERSION"), "project_schema=2\ngit=test\n").unwrap();
         preview
     }
 
@@ -2116,13 +2116,13 @@ fn link_or_copy(src: &Path, dst: &Path) {
         let dir = std::env::temp_dir().join("yekitrim_dhampir_ver3");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let text = "version=0.2.0\nproject_schema=1\nhost_api=6\nlicense=Apache-2.0\n";
+        let text = "version=0.2.0\nproject_schema=2\nhost_api=6\nlicense=Apache-2.0\n";
         let field = |key: &str| {
             text.lines()
                 .find_map(|l| l.trim().strip_prefix(key).map(str::to_string))
         };
         assert_eq!(field("version=").as_deref(), Some("0.2.0"), "产品版本");
-        assert_eq!(field("project_schema=").as_deref(), Some("1"), "工程文件契约");
+        assert_eq!(field("project_schema=").as_deref(), Some("2"), "工程文件契约");
         assert_eq!(field("host_api=").as_deref(), Some("6"), "wasm 导出面契约");
         // ⚠️ `version=` **不许**匹配到 `host_api=` 之类的前缀相同项（这里靠的是完整前缀）。
         assert_eq!(field("api="), None, "不许把 host_api= 当成 api=");
@@ -2134,26 +2134,26 @@ fn link_or_copy(src: &Path, dst: &Path) {
     /// 变异自证：把 `MIN_HOST_API` 改成 5 ⇒ "host_api=5 不报"的断言翻红。
     #[test]
     fn contract_floor_problems_fire_only_below_min() {
-        let below = contract_floor_problems("project_schema=1\nhost_api=5\nversion=0.1.0");
+        let below = contract_floor_problems("project_schema=2\nhost_api=5\nversion=0.1.0");
         assert_eq!(below.len(), 1, "host_api=5 < MIN_HOST_API={MIN_HOST_API} 要报");
         assert!(
-            below[0].contains("host_api=5") && below[0].contains("≥ 6"),
+            below[0].contains("host_api=5") && below[0].contains("≥ 9"),
             "人话要点名现状与下限：{}",
             below[0]
         );
         assert!(
-            contract_floor_problems("project_schema=1\nhost_api=6").is_empty(),
+            contract_floor_problems("project_schema=2\nhost_api=9").is_empty(),
             "等于下限不拦（下界语义：允许这一版及以上）"
         );
         assert!(
-            contract_floor_problems("project_schema=1\nhost_api=7\nversion=0.2.0").is_empty(),
+            contract_floor_problems("project_schema=2\nhost_api=10\nversion=0.2.0").is_empty(),
             "高于下限不拦（底座可以更新）"
         );
         assert!(
-            contract_floor_problems("project_schema=1\ngit=test").is_empty(),
+            contract_floor_problems("project_schema=2\ngit=test").is_empty(),
             "缺 host_api 行（开发树产物）= 未知，不拦"
         );
-        let schema_old = contract_floor_problems("project_schema=0\nhost_api=7");
+        let schema_old = contract_floor_problems("project_schema=0\nhost_api=9");
         assert_eq!(schema_old.len(), 1, "project_schema=0 < MIN_PROJECT_SCHEMA 要报");
         assert!(schema_old[0].contains("project_schema"), "{}", schema_old[0]);
         assert!(

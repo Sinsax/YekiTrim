@@ -59,7 +59,7 @@
 - ⚠️ **主按钮的置灰 = `busy || (!hasTranscript && !canRunAsr)`**，"跑完就永久置灰"作废（2026-09 用户改口）：两段都就绪时它变成**「重新检测」**（`confirmDialog(redetectWarning())` 二次确认，只重跑事件检测，**不做全流程重跑**）；已有字幕时它**永不置灰**。
 - ⚠️ **转写按 ASR 模式各绑一次**（旧口径"一生只跑一次"作废）：落盘即占掉那个模式的槽（`bind_asr_artifact`；`slots` 与后端 `slot_bound` 同口径）。**两格都占满才**一起置灰 —— 单格占满仍可切另一个模式。服务端 409 同口径但**只拦 HTTP**（CLI 是逃生口）。细节见 §3.2。
 - ⚠️ 行内还有一颗 **「跑 ASR」**（2026-09）：**只转写、不接检测**（`chainDetect = false`），是"换模式再出一份"的入口；`canRunAsr = !slotUsed(当前模式)`，两模式都跑过时文案变「已跑过」。
-- ASR 模式下拉在这页（`hybrid` / `single`，体积写 `title`）；值读 merged 配置（读失败回退 `hybrid`），写走 `PUT /api/project-data/config {patch:{asr:{mode}}}`。LLM 订正入口已从前端撤下；⚠️ 程序配置页的「LLM 订正转录」勾选框也**不许暴露**（2026-11-27：链路做得不好，等做好再放出来），字段仍在 config.toml、走「编辑源文件」。
+- ASR 模式下拉在预处理 dock 的 `PrepareStageSettings.vue`（`hybrid` / `single`，体积写 `title`）；值读 merged 配置（读失败回退 `hybrid`），写走 `PUT /api/project-data/config {patch:{asr:{mode}}}`。同一张卡还有转写 / 检测参数（S5a 从全局「处理」页迁来）。LLM 订正入口已从前端撤下；⚠️「LLM 订正转录」勾选框也**不许暴露**（2026-11-27：链路做得不好，等做好再放出来），字段仍在 config.toml、走项目设置「编辑源文件」。
 - ⚠️ **清单落地形态 = `[project.materials]` 下的 `transcript` / `danmaku` 数组**（`MaterialEntry{ path, source, mode }`）：`*_file` 仍是**唯一生效值**；`source = "asr"` 才是 ASR 产物、`mode` 记模式；`source` 用 **String 不用 enum**（坏 toml 不该让整份配置读失败）。新增 `project.*` 字段记得同步补 `merge()` 与 `normalize_project_paths_in()`。
 - ⚠️ **ASR 产物不可删** —— 它就是那个模式用掉的转写名额（唯一例外：文件已不存在，`removable = !is_asr || !exists`）。**「删除」只从选择里移除**（清 `*_file` + 摘清单），**不删磁盘文件**，二次确认；**「切换」= 置为生效值**（没登记过也认），切完整页 `load()`。
 - ⚠️ 条目 `exists=false` 时**照实报「文件不存在」**（置灰 + 删除线、切换也灰），不要静默飘到 `output/` 兜底上 —— 用户选的这份没了必须让他知道（`api/config.rs::check_project_paths` 同口径）。
@@ -91,7 +91,7 @@
 
 - 项目设置 `#/p/:pid/settings`：**「删除源录播」**（真删媒体，唯一的手动释放空间手段）与 **「移除项目」**（只注销登记、零文件改动）。两个入口（设置页按钮 + 侧栏项目行的 `×`）文案与行为必须一致：**都不是 `danger` 红色**，但仍二次确认。移除后要调 `forgetProject(pid)` 清本地痕迹（per-pid 缓存 / `yekitrim.wb.*` / `yekitrim.polish.last.<pid>`）。
 - ⚠️ **「移除项目」不碰任何文件**（用户拍板）：`yekitrim.toml`、媒体、`output/` 全留着，重新导入即可再绑（`create_local_project` 见到已有 `yekitrim.toml` **只登记、不覆盖**）。两个入口共用 `api::unregister_project` —— 以前是两份拷贝各删一次，别再写回两份。
-- 设置页 `SettingsView.vue` 五块内容仍在**同一个文件**（`defineProps({section})` + `v-if` 切），不拆子组件。
+- 设置页 `SettingsView.vue` 三块内容仍在**同一个文件**（`defineProps({section})` + `v-if` 切），不拆子组件；`config`（处理）子页已随 S5a 拆到阶段 dock。
 - ⚠️ **「LLM 配置」页是两页**（模型配置 / 链路配置），导航在**左侧二级**；落地按 `llmConfigured`（没配好 ⇒ 模型页），
   每次进这页重判一次。保存仍走「保存 LLM」一次写整份 llm.toml。
 - **模型管理（别再各写一套）**：「已安装」与运行时**同源** —— `asr::local::resolve_model_dir` 是唯一真源，`download::model_install()` 在其上再校验注册表 marker（`tokens.txt` / `tokenizer/tokenizer_config.json`，**不是** `dir.exists()`）；界面显示实际路径与来源（细节 §5.4）。

@@ -167,6 +167,11 @@ export function idxKey(pid) {
   return `p${pid}:idx`
 }
 
+/** 片段目录的路径键（与后端 `scope_key::dir_key` 同形：Windows 下小写）。封面任务用这个键。 */
+export function dirKey(dir) {
+  return 'dir:' + String(dir || '').replace(/\\/g, '/').toLowerCase()
+}
+
 export const MODELS_KEY = 'models'
 export const STICKERS_KEY = 'stickers'
 

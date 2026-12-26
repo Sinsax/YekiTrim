@@ -66,7 +66,7 @@
   ⚠️ **Dhampir 模式下"台上那块"不是唯一在响的元素**：`applyAudio()` 必须覆盖 `dhampirSourceVideos` ∪ `dhampirTwins`（**不能只遍历 `dhampirVideos`** ⇒ 旧元素仍在播 = **声音翻倍**）；备用那批一直 `muted`；**`tick()` 的 Dhampir 分支不许漏 `player.sync(...)`**；**出声 = 用户声明 ∧ 正在播放**（2026-11-27：加载期 `startDhampir` 的预热 `play()` 不得出声 —— 引擎源静音条件带 `!playing.value`，`setPlaying` 翻状态后各 `applyAudio()` 一次）。详见 ②.6；判据 `node scripts/check-preview-audio.mjs`。
 - ⚠️ **字体栈顺序 / 字重必须与出片侧同源**（`.cap` ↔ 服务端 `fallback_stack`：透传 `fetchFonts().fallback_stack`，**不许前端写死字体名**，否则「设为默认」对预览永远无效）：漂了 = 预览雅黑、成片 Noto。
 - ⚠ 动图（GIF/动画 WebP）由底座自己解码（v6）：四条硬规矩与调用顺序陷阱见 **②.4**。
-- ⚠ **预览看着正常 ≠ 出片正常**：出片的事实来源是 `templates/index.html` 的 canvas 路径（`yekitrim-render-core/src/timeline.rs` 是平行实现）。"改完没反应"先怀疑没重建/没重启。
+- ⚠ **预览看着正常 ≠ 出片正常**：旧 CPU 参考 `timeline.rs` 已删；现役预览见 `engine.js`，出片走 Dhampir。"改完没反应"先怀疑没重建/没重启。
 - ⚠️ **Dhampir 加载期间不许播**（门帘 + 播放键置灰 + `togglePlay` 三道闸；热重载不挂）：见 §2.5。
 
 ### 封面设计器（`CoverDesigner.vue`）

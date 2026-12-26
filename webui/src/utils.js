@@ -269,9 +269,9 @@ export const STAGE_CLIPS_DONE = 4
 // 三段流水线（与侧栏/面包屑共用）。
 // `name` = 一级界面白话名；`tech` = 副标题/tooltip 里的技术名（路由 key 仍是 prepare/slices/polish）。
 export const STEPS = [
-  { key: 'prepare', name: '识别', tech: '预处理（转写 + 事件检测）' },
-  { key: 'slices', name: '挑片段', tech: '切片（按事件剪出 clip-NN）' },
-  { key: 'polish', name: '出片', tech: '精修（分段/运镜/贴纸/封面）' }
+  { key: 'prepare', name: '预处理', tech: '转写 + 事件检测' },
+  { key: 'slices', name: '切片', tech: '按事件剪出 clip-NN' },
+  { key: 'polish', name: '精修', tech: '分段 / 运镜 / 贴纸 / 封面' }
 ]
 
 // 设置页的子页（与路由 / 页内标签条 / 面包屑共用）：key 既是路径段也是路由名后缀（settings-<key>）。
@@ -283,12 +283,12 @@ export const STEPS = [
 //                             与 `localHidden` 语义相反。只收「整个子页都只属于多人部署」的项；
 //                             页内只有部分块属于多人的（如「系统」页的邀请码/配额）别标整页，
 //                             在模板里对那块单独 `v-if="multiUser"`。
-// 当前四项都不带这两个标记：`system` 里邀请码/配额只藏块，LLM 用量与运行日志单人也要用。
+// 当前三项都不带这两个标记：`system` 里邀请码/配额只藏块，LLM 用量与运行日志单人也要用。
 // ⚠️ `adminOnly: true`（D2②）＝ **普通账号整页不可见/进不去**（路由守卫 + 导航过滤同一判据）：
 // 「接入」动的是部署级采集/下载配置、「系统」动的是账号与账本 —— 都是"这台机器"的事；
-// 「处理」与「AI 模型」按 Owner 分文件存储（`users/<uid>/.yekitrim/`），本来就账号隔离 ⇒ 放开。
+// 「AI 模型」按 Owner 分文件存储（`users/<uid>/.yekitrim/`），本来就账号隔离 ⇒ 放开。
+// 阶段参数（转写/检测/剪切）不在全局设置里：各自在对应阶段工作台的 dock（§4.6）。
 export const SETTINGS_SECTIONS = [
-  { key: 'config', label: '处理', sub: '转写 / 检测 / 剪切' },
   { key: 'llm', label: 'LLM 配置', sub: '模型配置 / 链路配置' },
   { key: 'integrations', label: '接入', sub: 'biliLive-tools / 录播姬 / B站下载 / 存储', adminOnly: true },
   // 账号与诊断合并：它们都是"这台机器/这个部署"的事，不是日常处理参数。
@@ -296,7 +296,7 @@ export const SETTINGS_SECTIONS = [
   { key: 'system', label: '系统', sub: '账号 · 改密 · 用量 · 日志', adminOnly: true }
 ]
 
-/** 路由名（settings-llm）或子页 key（llm）→ 子页定义；认不出来时回第一项（程序配置）。 */
+/** 路由名（settings-llm）或子页 key（llm）→ 子页定义；认不出来时回第一项（LLM 配置）。 */
 export function settingsSection(nameOrKey) {
   const key = String(nameOrKey || '').replace(/^settings-/, '')
   return SETTINGS_SECTIONS.find((s) => s.key === key) || SETTINGS_SECTIONS[0]
@@ -325,13 +325,13 @@ export function stageInfo(project, detail) {
   if (slicesDone) progress = 3
 
   const badges = {
-    prepare: prepareDone ? '已识别' : (stage > 0 ? `处理中 · ${stage}/3` : '待识别'),
+    prepare: prepareDone ? '已预处理' : (stage > 0 ? `处理中 · ${stage}/3` : '待预处理'),
     slices: hasDetail
-      ? (hasClips ? (uncut > 0 ? `已剪 ${clips} · 待剪 ${uncut}` : `已剪 ${clips}`) : (prepareDone ? '待剪片段' : '待识别'))
-      : (slicesDone ? '已剪片段' : (prepareDone ? '待剪片段' : '待识别')),
+      ? (hasClips ? (uncut > 0 ? `已切 ${clips} · 待切 ${uncut}` : `已切 ${clips}`) : (prepareDone ? '待切片' : '待预处理'))
+      : (slicesDone ? '已切片' : (prepareDone ? '待切片' : '待预处理')),
     polish: hasDetail
-      ? (hasClips ? `出片 ${polished}/${clips}` : '待剪片段')
-      : (hasClips || stage >= STAGE_CLIPS_DONE ? '出片 —' : '待剪片段')
+      ? (hasClips ? `精修 ${polished}/${clips}` : '待切片')
+      : (hasClips || stage >= STAGE_CLIPS_DONE ? '精修 —' : '待切片')
   }
   const done = { prepare: prepareDone, slices: slicesDone, polish: polishDone }
   return { progress, badges, done, clips, uncut, polished, hasClips, hasDetail }
@@ -340,12 +340,12 @@ export function stageInfo(project, detail) {
 /** 进度位 → 下一步（文案 + 路由 step）。 */
 export function nextStep(project, detail) {
   const { progress } = stageInfo(project, detail)
-  if (progress <= 1) return { label: '去识别', step: 'prepare' }
-  if (progress === 2) return { label: '去挑片段', step: 'slices' }
-  return { label: '去出片', step: 'polish' }
+  // 文案统一从 STEPS 来（preprocessing/slices/polish 的白话名只有这一份）
+  const i = progress <= 1 ? 0 : progress === 2 ? 1 : 2
+  return { label: '去' + STEPS[i].name, step: STEPS[i].key }
 }
 
-/** 项目入口路由：识别完成 → 挑片段页，否则 → 识别页。 */
+/** 项目入口路由：预处理完成 → 切片页，否则 → 预处理页。 */
 export function projectEntryPath(pid, stage) {
   const view = Number(stage || 0) >= STAGE_EVENTS_READY ? 'slices' : 'prepare'
   return `/p/${encodeURIComponent(pid)}/${view}`

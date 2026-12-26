@@ -241,11 +241,11 @@
     **200 + `available:false` + `error`**（不再 500），普通用户的文案不含路径。
   - **录播入库不再搬文件**：项目与 `output/` 建在录像所在目录（源文件不搬不删），
     所以那个目录必须**可读写** —— 校验结论里 `not_writable` 是一条独立的失败态。
-  - **前端取数要单飞**：`stores/workbench.js::loadProjects()`（`inflight` 去重）与
-    `composables/useJobs.js::load()`（在飞合并 + SSE 250ms 合帧）。视图注册 `onJobDone(fn)`
-    **必须用返回的退订函数在 `onUnmounted` 里退订** —— 不退订会攒出一串陈旧回调，
-    任务结束时同时各打一整套 project-data 请求。
-    `loadProjectData` 的 `stale` 标记也别删：任务结束撞上在飞请求时，旧响应会盖掉新数据。
+  - **前端取数要单飞**：`stores/workbench.js::loadProjects()`（`inflight` 去重）、`loadProjectSummary()`
+    （按 pid 单飞）与 `composables/useJobs.js::load()`（在飞合并 + SSE 250ms 合帧）。视图注册
+    `onJobDone(fn)` **必须用返回的退订函数在 `onUnmounted` 里退订** —— 不退订会攒出一串陈旧回调，
+    任务结束时同时各打一整套 project-data 请求。摘要 / 总览的 `stale` 标记也别删：
+    任务结束撞上在飞请求时，旧响应会盖掉新数据。
 
 
 ## ⑤ 路径面三防线（原文）

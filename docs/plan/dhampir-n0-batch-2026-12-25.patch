@@ -1,0 +1,109 @@
+diff --git a/crates/dhampir-timeline/src/edit.rs b/crates/dhampir-timeline/src/edit.rs
+index 87d5a9bb..83fce3c1 100644
+--- a/crates/dhampir-timeline/src/edit.rs
++++ b/crates/dhampir-timeline/src/edit.rs
+@@ -692,6 +692,8 @@ pub enum EditOp {
+         #[serde(default)]
+         height: u32,
+     },
++    /// 原子批量操作：按顺序应用，任何一步失败则整体不生效。
++    Batch { ops: Vec<EditOp> },
+ }
+ 
+ /// 执行一次编辑操作。**唯一的入口** —— CLI 与 wasm 都走这里。
+@@ -725,9 +727,41 @@ pub fn apply(doc: &ProjectDoc, effects: &[EffectSpec], op: &EditOp) -> EditOutco
+             width,
+             height,
+         } => set_sequence(doc, effects, *timebase, *width, *height),
++        EditOp::Batch { ops } => apply_batch(doc, effects, ops),
+     }
+ }
+ 
++/// 顺序执行一组编辑操作，只在全部成功后提交一次。
++///
++/// 中间失败时返回原始 doc，不让半改状态逃出去；成功时 summary 串起各步摘要。
++fn apply_batch(doc: &ProjectDoc, effects: &[EffectSpec], ops: &[EditOp]) -> EditOutcome {
++    let mut current = doc.clone();
++    let mut summaries = Vec::new();
++    for (index, op) in ops.iter().enumerate() {
++        let outcome = apply(&current, effects, op);
++        if !outcome.is_ok() {
++            return EditOutcome {
++                doc: doc.clone(),
++                issues: outcome.issues,
++                summary: format!("batch 第 {} 步失败，整体未应用", index + 1),
++            };
++        }
++        current = outcome.doc;
++        if !outcome.summary.is_empty() {
++            summaries.push(outcome.summary);
++        }
++    }
++    let mut result = commit(doc, current, effects);
++    if result.is_ok() {
++        result.summary = if summaries.is_empty() {
++            format!("批量编辑（{} 步）", ops.len())
++        } else {
++            format!("批量编辑（{} 步）：{}", ops.len(), summaries.join(" → "))
++        };
++    }
++    result
++}
++
+ /// 把一个序列帧号从一种时间基换算到另一种（**按时间，四舍五入**）。
+ ///
+ /// 中间量用 i128；分母恒正（num/den 都是 u32 且已校验非零），所以这里
+@@ -1159,4 +1193,53 @@ fn 操作的_json_形状能往返() {
+             "{\"op\":\"trim\",\"layer\":\"c\",\"edge\":\"in\",\"to\":3}"
+         );
+     }
++
++    #[test]
++    fn batch_applies_ops_in_order_and_returns_one_summary() {
++        let original = doc(tb(30, 1), vec![layer("c", 0, 30, Some(0))]);
++        let ops = vec![
++            EditOp::Split { layer: "c".to_string(), at: 10 },
++            EditOp::Trim { layer: "c-b".to_string(), edge: TrimEdge::Out, to: 20 },
++        ];
++        let outcome = apply(&original, &[], &EditOp::Batch { ops });
++        assert!(outcome.is_ok(), "{:?}", outcome.issues);
++        assert_eq!(ids(&outcome), vec!["c".to_string(), "c-b".to_string()]);
++        assert_eq!(outcome.doc.timeline.tracks[0].layers[1].end, 20);
++        assert!(outcome.summary.contains("批量编辑（2 步）"));
++    }
++
++    #[test]
++    fn batch_failure_leaves_document_untouched() {
++        let original = doc(tb(30, 1), vec![layer("c", 0, 30, Some(0))]);
++        let ops = vec![
++            EditOp::Split { layer: "c".to_string(), at: 10 },
++            EditOp::Split { layer: "missing".to_string(), at: 5 },
++        ];
++        let outcome = apply(&original, &[], &EditOp::Batch { ops });
++        assert!(!outcome.is_ok());
++        assert_eq!(ids(&outcome), vec!["c".to_string()]);
++        assert_eq!(outcome.doc, original);
++        assert!(outcome.summary.contains("第 2 步失败"));
++    }
++
++    #[test]
++    fn empty_batch_is_a_noop() {
++        let original = doc(tb(30, 1), vec![layer("c", 0, 30, Some(0))]);
++        let outcome = apply(&original, &[], &EditOp::Batch { ops: Vec::new() });
++        assert!(outcome.is_ok(), "{:?}", outcome.issues);
++        assert_eq!(outcome.doc, original);
++        assert_eq!(outcome.summary, "批量编辑（0 步）");
++    }
++
++    #[test]
++    fn batch_serializes_as_tagged_ops() {
++        let op = EditOp::Batch {
++            ops: vec![EditOp::Split { layer: "c".to_string(), at: 75 }],
++        };
++        let value = serde_json::to_value(&op).expect("能序列化");
++        assert_eq!(value["op"], "batch");
++        assert_eq!(value["ops"][0]["op"], "split");
++        let back: EditOp = serde_json::from_value(value).expect("能反序列化");
++        assert_eq!(back, op);
++    }
+ }

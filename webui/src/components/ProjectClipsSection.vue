@@ -73,6 +73,12 @@
           v-if="it.kind === 'clip'"
           :data-clipname="it.view.c.name"
           class="pcard clip-card"
+          role="button"
+          tabindex="0"
+          :aria-label="'选中片段：' + it.view.title"
+          @click="emit('select', { kind: 'clip', dir: it.view.c.dir })"
+          @keydown.enter.self.prevent="emit('select', { kind: 'clip', dir: it.view.c.dir })"
+          @keydown.space.self.prevent="emit('select', { kind: 'clip', dir: it.view.c.dir })"
         >
           <span class="ribbon">{{ typeZh[it.view.type] || it.view.type || 'other' }}</span>
           <div class="head card-title">
@@ -168,6 +174,12 @@
           v-else
           :data-eventrank="it.ev.rank"
           class="pcard clip-card uncut-card"
+          role="button"
+          tabindex="0"
+          :aria-label="'选中事件：' + it.ev.label"
+          @click="emit('select', { kind: 'event', rank: it.ev.rank })"
+          @keydown.enter.self.prevent="emit('select', { kind: 'event', rank: it.ev.rank })"
+          @keydown.space.self.prevent="emit('select', { kind: 'event', rank: it.ev.rank })"
         >
           <span class="ribbon">{{ typeZh[it.ev.event_type] || it.ev.event_type || 'other' }}</span>
           <div class="head card-title">
@@ -444,7 +456,8 @@ function cutTitle(ev) {
  * 不发这个事件，界面上就什么都看不到（删除尤其明显：卡片不消失，再点一次就是 404「不存在」）。
  * ⚠️ 别在 `load()` 里发：props 变化会触发 `load()`，那样父 load → props 变 → 子 load → emit → 父 load 会成环。
  */
-const emit = defineEmits(['changed'])
+// `select` 是 S2 加的 additive 事件（切片工作台 dock 属性用）；旧切片页不监听 ⇒ 行为不变。
+const emit = defineEmits(['changed', 'select'])
 const router = useRouter()
 
 const events = ref([])
@@ -844,8 +857,8 @@ const emptyText = computed(() => {
 const emptyCta = computed(() => {
   const pid = props.project?.id
   if (!pid) return null
-  if (!events.value.length) return { label: '去识别', to: `/p/${pid}/prepare` }
-  if (filterKey.value === 'uncut' && !uncutEvents.value.length) return { label: '去出片', to: `/p/${pid}/polish` }
+  if (!events.value.length) return { label: '去预处理', to: `/p/${pid}/prepare` }
+  if (filterKey.value === 'uncut' && !uncutEvents.value.length) return { label: '去精修', to: `/p/${pid}/polish` }
   return null
 })
 const emptyIcon = computed(() => (filterKey.value === 'uncut' ? 'film' : 'scissors'))
@@ -1600,7 +1613,7 @@ async function goPolish(c) {
   if (busy) { toast('该片段正在' + kindText(busy.kind) + '，请等它结束', 'err'); return }
   // 双击防抖：第二次点击不该再发一次 init（服务端会因"已存在"把它记成失败任务）
   if (polishOpening.value) return
-  const toPolish = { name: 'project-polish-clip', params: { pid: props.project.id, clip: c.name } }
+  const toPolish = { name: 'stage-polish-edit', params: { pid: props.project.id, clip: c.name } }
   try {
     const list = await projectData.polishMap(props.project.id, '读取精修状态').catch(() => [])
     const found = (list || []).find(p => sameDir(p.dir, c.dir))
@@ -1710,6 +1723,11 @@ onUnmounted(() => {
 <style scoped>
 .sort-bar { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
 .sort-bar .sort-count { margin-left:auto; }
+/* 切片工作台是三栏壳（240 rail + 主列 + 320 dock）—— 1440 视口主列只剩 ~520px。
+   `.cols-3` 的 minmax(250px) 会把卡片墙塌成单列（review H1：实测 506px → 1 列）。
+   这里把下限降到 200px：1440 → 2 列（每卡 ~255px），1024 → 2 列（213px），1920 → 4 列。
+   ⚠️ 用 :not(.wall-list) 避开列表档（它必须 1fr 单列）；别改回 250。 */
+.grid.cols-3:not(.wall-list) { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 /* 删除（破坏性）推到卡片右下角，离「精修」远一点，别误点 */
 /* ── 列表档（用户 2026-11-24 定稿：卡片 = 带缩略图的卡片墙，列表 = 一行一个片段）────────────────
    一行一个片段：左缩略图 / 中标题+标签+区间+时间热度+摘要 / 右动作。

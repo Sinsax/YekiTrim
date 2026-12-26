@@ -13,12 +13,12 @@
 // 症状是**整页只剩外壳、内容一片空白**（用户报「精修页面还是无法打开」）。构建绿、cargo 绿、
 // 静态门禁全绿 —— 实测就是这么漏出去的（那一次是 watch 被挪到了 danmakuFont 之前）。
 // 唯一的抓法是**把真页面开起来**：这条判据用 headless Chrome + CDP 打开精修页，要求
-// ① 挂载点 .props-host 出现；② **一个未捕获异常都没有**；③ 控制台没有 error 级日志。
+// ① 挂载点 .editor-host 出现；② **一个未捕获异常都没有**；③ 控制台没有 error 级日志。
 //
-// # 2026-11-13 起只有精修一种模式（快速出片已删）：`.props-host` 一直存在
+// # 2026-11-13 起只有精修一种模式（快速出片已删）；S5 后挂载点是新壳的 .editor-host
 //
 //   **2026-11-13 起出片页只有精修一种模式**（用户口径「不留快速切片」）：
-//   默认 URL 直接就是编辑器，断言 `.props-host` 挂起来；快速模式的那些断言已删除。
+//   默认 URL 直接就是编辑器，断言 `.editor-host` 挂起来；快速模式的那些断言已删除。
 //   ⚠️ A4/B2 那一段要拖 `.ruler-track`（时间轴只在 pro 子树里），所以它也一律走 pro URL。
 //
 // # 跑法与 SKIP
@@ -184,22 +184,30 @@ async function waitFor(expr, ms = 15000) {
 await send('Runtime.enable')
 await send('Page.enable')
 
-// ── 断言 `.props-host` 挂起来了（这页真正"能打开"的判据）。
+// ── 断言编辑器真正挂起来了（这页真正"能打开"的判据）。
+// ⚠️ 新壳的 Teleport 目标 #polish-props-dock 在 StageWorkbench 里**一直存在**（错误页也有），
+//    不能只等它 —— 真正能证明"编辑器挂起来"的是 .editor-host / .preview-card。
 await send('Page.navigate', { url: proUrl })
 
 let mounted = false
 for (let i = 0; i < 60; i++) {
-  if (await ev("!!document.querySelector('.props-host')")) { mounted = true; break }
+  if (await ev("!!document.querySelector('.editor-host')")) { mounted = true; break }
   await sleep(500)
 }
 await sleep(1500)
+if (mounted && !(await ev("!!document.querySelector('#polish-props-dock')"))) {
+  problems.push('编辑器挂起来了但缺少 #polish-props-dock（TimelineEditor 的 Teleport 目标）')
+}
 
 const shot = await send('Page.captureScreenshot', { format: 'png' })
 const out = join(ROOT, '.workbuddy', 'check-polish-page-loads.png')
 writeFileSync(out, Buffer.from(shot.result.data, 'base64'))
 
 // ---------------------------------------------------------------------------
-// **工位页 + 素材库四个页签**（2026-10-18 加；2026-11-27 补「音效」）
+// **素材库四个页签**（2026-10-18 加；2026-11-27 补「音效」；S5 后入口改在精修页左 rail）
+//
+// S5：首页的 MediaLibrary 已撤；素材库入口 = 精修页左 rail 的 AssetDock（点「打开素材库」开 AppModal）。
+// 先等 .asset-dock，再点 .rail-link 开 modal，之后才看得到 .ml-nav / .ml-tab。
 //
 // 抓的是一类**静态门禁全都看不见**的错：`<script setup>` 里用了**没 import** 的标识符，
 // 而且落在 `computed` / render 路径上 ⇒ 渲染期 `ReferenceError` ⇒ **Vue 卸掉整块子树**
@@ -208,14 +216,17 @@ writeFileSync(out, Buffer.from(shot.result.data, 'base64'))
 // 只扫**模板**，那行在 `<script setup>` 里。
 // ---------------------------------------------------------------------------
 {
-  await send('Page.navigate', { url: BASE + '/#/workbench' })
+  await waitFor("!!document.querySelector('.asset-dock')", 20000)
+  const openedLib = await ev("(function(){var b=document.querySelector('.asset-dock .rail-link');if(!b)return false;b.click();return true})()")
   let libOk = false
-  for (let i = 0; i < 40; i++) {
-    if (await ev("!!document.querySelector('.ml-nav')")) { libOk = true; break }
-    await sleep(500)
+  if (openedLib) {
+    for (let i = 0; i < 40; i++) {
+      if (await ev("!!document.querySelector('.ml-nav')")) { libOk = true; break }
+      await sleep(500)
+    }
   }
   if (!libOk) {
-    problems.push('工位页的素材库没挂起来（等 20s 没等到 .ml-nav）')
+    problems.push('精修页的素材库没挂起来（点「打开素材库」后等 20s 没等到 .ml-nav）')
   } else {
     // ⚠️ 四个页签都要点（2026-11-27 加「音效」）：这一条抓的正是 `<script setup>` 里
     //    未 import 的标识符（渲染期 ReferenceError ⇒ Vue 卸掉整块子树），新页签最容易带进来。
@@ -542,7 +553,7 @@ if (diagUp.ok) {
   for (const line of diagRows) console.log(line)
   console.log('')
 }
-if (!mounted) problems.push('精修页没挂起来（等 30s 没等到 .props-host）—— setup 里多半有立即求值的错误')
+if (!mounted) problems.push('精修页没挂起来（等 30s 没等到 .editor-host）—— setup 里多半有立即求值的错误')
 for (const e of exceptions.slice(0, 5)) problems.push('未捕获异常：' + e)
 for (const e of consoleErrors.slice(0, 5)) problems.push('控制台 error：' + e)
 
@@ -552,7 +563,7 @@ if (problems.length > 0) {
   console.error('  现场截图：' + out)
   process.exitCode = 1
 } else {
-  console.log('✓ 精修页挂起来了：.props-host 出现、0 个未捕获异常、0 条 error 日志')
+  console.log('✓ 精修页挂起来了：.editor-host 出现、0 个未捕获异常、0 条 error 日志')
   console.log('  截图：' + out)
 }
 chrome.kill()

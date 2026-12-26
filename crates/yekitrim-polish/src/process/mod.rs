@@ -2197,7 +2197,7 @@ fn camera_transition_sfx(
 
 /// 片头淡入的默认时长（秒）。原内建片头黑场（`intro_black`，固定 0.5s 正弦淡出）退役成普通
 /// overlay 事件后，这个默认观感由 [`ensure_intro_fade_in`] 在**初次** `process` 时补出来；
-/// 渲染侧的语义见 `yekitrim-render-core/src/timeline.rs::get_overlay_state`。
+/// 覆盖层语义见 `docs/plan/overlay-stops-contract.md`（旧 CPU 求值器已删）。
 pub const INTRO_FADE_SECS: f64 = 0.5;
 
 /// 首段补一条片头淡入覆盖事件（`overlay_type = "fade_in"`、纯黑、满不透明度）。
@@ -5333,78 +5333,8 @@ mod diagnose_pip_and_silence {
     }
 }
 
-/// 只读诊断：扫真实工程的覆盖层事件，打印「原始字段 → 解析后的有效色档」。
-///
-/// 用来验证老工程（LLM 只写了单个 `color`）现在能不能画出东西 —— 这正是
-/// 「覆盖层渐变没效果」的病灶：真实数据 4 个项目 8 条覆盖层全是
-/// `overlay_type = "gradient"` + 单个 `color`，而渲染侧只认 `colors`，于是全都没画。
-/// 修复后单色按「该色 → 透明」兜底，**不需要重跑 LLM**。
-///
-/// ```text
-/// VT_POLISH_DIR=<项目目录> cargo test -p yekitrim-polish --lib \
-///   diagnose_overlay_stops -- --ignored --nocapture
-/// ```
-///
-/// ⚠ 路径要写**绝对路径**：cargo test 把测试进程的 CWD 设在 **crate 根**
-/// （`crates/yekitrim-polish`），不是 workspace 根，写相对路径会找不到 `polish.toml`。
 #[cfg(test)]
-mod diagnose_overlay_stops {
-    use crate::project::Event;
-
-    #[test]
-    #[ignore]
-    fn diagnose_overlay_stops() {
-        let Ok(dir) = std::env::var("VT_POLISH_DIR") else {
-            eprintln!("用法: VT_POLISH_DIR=<项目目录> cargo test -p yekitrim-polish --lib diagnose_overlay_stops -- --ignored --nocapture");
-            return;
-        };
-        let path = std::path::PathBuf::from(&dir);
-        let config = crate::project::load_project(&path).expect("读取 polish.toml");
-        println!("\n项目: {dir}");
-
-        let mut total = 0usize;
-        let mut broken = 0usize;
-        for seg in &config.segments {
-            for ev in &seg.events {
-                let Event::Overlay {
-                    time,
-                    end,
-                    overlay_type,
-                    color,
-                    opacity,
-                    colors,
-                    shape,
-                    ..
-                } = ev
-                else {
-                    continue;
-                };
-                total += 1;
-                let stops = yekitrim_render_core::timeline::overlay_stops(color, colors);
-                let verdict = match (&stops, overlay_type.as_str()) {
-                    (Some(s), _) if s.len() >= 2 => format!("→ {}", s.join(" , ")),
-                    (_, other) => format!("→ 不渲染（类型 {other:?} 且没有可用色档）"),
-                };
-                if let (true, None) = (overlay_type == "gradient", &stops) {
-                    broken += 1;
-                }
-                println!(
-                    "  [{:6.1}~{:6.1}s] type={:<8} opacity={:<5?} shape={:<8?} color={:<12?} colors={:?}\n            {verdict}",
-                    time,
-                    end.unwrap_or(*time),
-                    overlay_type,
-                    opacity,
-                    shape,
-                    color,
-                    colors
-                );
-            }
-        }
-        println!("\n共 {total} 条覆盖层；其中渐变为空且无 color 的 {broken} 条");
-        if total > 0 {
-            println!("（单色按「该色 → 透明」渲染；色档数组原样使用。四处实现：timeline.rs / index.html / engine.js / PolishPreview.vue）");
-        }
-    }
+mod diagnose_profiles {
     /// 诊断（默认 ignore）：在 VT_POLISH_DIR 指的副本上跑一趟 process，量出呼吸感六个实数。
     #[tokio::test]
     #[ignore]

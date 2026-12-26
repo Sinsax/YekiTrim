@@ -433,7 +433,6 @@
          ⚠️ 2026-10-09 起素材库是**用户级资产**：三种素材的导入/删除**登录用户都能做**
          （`is-admin` 保留只为兼容传参，界面本身不再按它门控）。
          ⚠️ **别再退回"三块各自实现"** —— 那正是用户要改掉的（同一个动作三种手感）。 -->
-    <MediaLibrary :is-admin="isAdmin" />
   </div>
 </template>
 
@@ -446,7 +445,6 @@ import AppModal from '../components/AppModal.vue'
 import AppEmptyState from '../components/AppEmptyState.vue'
 import ServerFileBrowser from '../components/ServerFileBrowser.vue'
 import SetupChecklist from '../components/SetupChecklist.vue'
-import MediaLibrary from '../components/MediaLibrary.vue'
 import HomeClipsOverview from '../components/HomeClipsOverview.vue'
 import UiStat from '../components/ui/UiStat.vue'
 import UiEmpty from '../components/ui/UiEmpty.vue'
@@ -516,11 +514,11 @@ import { ingestApi } from '../api/ingest'
 import { fmtBytes, fmtTime, ingestState, loadRecords, setReady } from '../stores/ingest'
 import { fmtClock, fmtCount, nextStep, stageInfo, STEPS } from '../utils'
 import {
-  cacheOf,
+  loadProjectSummary,
   loadProjects,
-  polishedCountOf,
   sortProjectsNewestFirst,
-  uncutEventsOf,
+  summaryDetailOf,
+  summaryOf,
   wb
 } from '../stores/workbench'
 import { api } from '../api/client'
@@ -578,10 +576,7 @@ const continueProject = computed(() => {
 const continueInfo = computed(() => {
   const p = continueProject.value
   if (!p) return null
-  const c = cacheOf(p.id)
-  const detail = c.status
-    ? { clips: c.clips, uncutEvents: uncutEventsOf(p.id), polishedCount: polishedCountOf(p.id) }
-    : null
+  const detail = summaryDetailOf(p.id)
   const n = nextStep(p, detail)
   const tech = STEPS.find((x) => x.key === n.step)?.tech || ''
   return { pid: p.id, name: p.name || ('项目 #' + p.id), step: n.step, label: n.label, tech }
@@ -1300,10 +1295,16 @@ async function refresh() {
   refreshing.value = true
   try {
     await loadProjects()
+    await loadProjectSummaries()
     await Promise.allSettled([loadDoctor(), loadHealth(true)])
   } finally {
     refreshing.value = false
   }
+}
+
+/** 项目列表 / 首页统计要的最小摘要（只计数；阶段 manifest 归各阶段 composable 自读）。 */
+function loadProjectSummaries() {
+  return Promise.allSettled((wb.projects || []).map((p) => loadProjectSummary(p.id)))
 }
 
 /**
@@ -1335,7 +1336,7 @@ async function loadDoctor() {
 // （v8）原 doctorIssues / doctorProblem / doctorOpen / doctorCard / openDoctor 整组已删：
 // 「运行状况」卡并入 SetupChecklist 后，待处理项在检查项各行里逐项可见，页头汇总 chip 没了消费者。
 
-/** 统计条读数：片段/出片只能从 per-pid 缓存算，没加载过就显示 `—`（别报 0 冒充"没有片段"）。 */
+/** 统计条读数：片段/出片只能从 per-pid 摘要算，没加载过就显示 `—`（别报 0 冒充"没有片段"）。 */
 const totals = computed(() => {
   let clips = 0
   let exported = 0
@@ -1343,15 +1344,11 @@ const totals = computed(() => {
   let known = 0
   for (const p of wb.projects || []) {
     bytes += Number(p.bytes) || 0
-    const c = cacheOf(p.id)
-    if (!c.status) continue
+    const s = summaryOf(p.id)
+    if (!s.loaded) continue
     known += 1
-    const list = c.clips || []
-    clips += list.length
-    for (const x of list) {
-      const m = c.polishMap?.[x.dir]
-      if (m?.rendered || m?.cover) exported += 1
-    }
+    clips += s.clips
+    exported += s.exported
   }
   return { clips, exported, bytes, known }
 })
@@ -1372,6 +1369,7 @@ onMounted(async () => {
     router.replace({ path: route.path, query: q, hash: route.hash }).catch(() => {})
   }
   await loadProjects()
+  loadProjectSummaries()
   // doctor + health 一起等：未就绪时那条状态卡的首帧应当是"正在检查"，别先报缺项再消失
   await Promise.allSettled([loadDoctor(), loadHealth()])
   checking.value = false
@@ -1391,6 +1389,7 @@ onMounted(async () => {
 
 // 从设置页回来要重查（组件被 keep-alive / 复用时 onMounted 不会重跑）。
 // 看 name 而不是 fullPath：清 `?add=1` 只改 query，不该触发整轮检查。
+watch(() => (wb.projects || []).map((p) => p.id).join(','), () => { loadProjectSummaries() })
 watch(() => route.name, (to, from) => {
   if (to !== 'workbench' || to === from) return
   // 设置页可能刚改过模型 / 下载器 / LLM：回首页时静默重查 doctor + health（不置 loading）

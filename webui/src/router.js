@@ -1,35 +1,15 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
-import { projectData } from './api/projectData'
-import { setScope } from './api/scope'
-import { SETTINGS_SECTIONS, STAGE_EVENTS_READY } from './utils'
+import { SETTINGS_SECTIONS } from './utils'
 import { localNoAuth, multiUser, multiUserKnown } from './stores/health'
 import { authState, isAuthed, loadMe } from './stores/auth'
-import { addClient } from './stores/log'
-import { lastPath } from './stores/workbench'
-
-// `/p/:pid` 入口守卫：预处理（事件检测）已完成 → 切片页，否则 → 预处理页。
-async function projectEntryGuard(to) {
-  setScope(to.params.pid)
-  try {
-    // 作用域只经 api 层：这里以前自己拼 `project=${scopeQ(...)}`（门禁也没盖住 router.js），
-    // 于是"查询串只在 api/ 里拼"这条不变式名存实亡。
-    const st = await projectData.status(to.params.pid, '入口阶段判断')
-    if ((st.current_stage || 0) >= STAGE_EVENTS_READY) {
-      return { name: 'project-slices', params: to.params }
-    }
-  } catch (e) {
-    // 状态读不到就退回预处理页；留一条痕，否则"点进去老是预处理页"看不出原因
-    addClient('warn', `项目状态读取失败（${e.message}），已退回预处理页`, 'router')
-  }
-  return { name: 'project-prepare', params: to.params }
-}
+import { lastPath, wb } from './stores/workbench'
 
 // ---- 设置页：按区块拆成子页 ----
-// 五块内容都在同一个 SettingsView 里（表单状态、/api/config 加载与保存都在那一个文件），靠 props.section 切；
+// 三块内容都在同一个 SettingsView 里（表单状态、/api/config 加载与保存都在那一个文件），靠 props.section 切；
 // 拆成独立组件要额外铺一层 props/emit，收益不抵成本。子页各自带 meta.admin —— 守卫读的是**最终落到**的
-// 路由（`/settings` 那条 redirect 不参与判定），它落到最常用的「程序配置」。
+// 路由（`/settings` 那条 redirect 不参与判定），它落到第一项「LLM 配置」。
 // ⚠️ D2②：`admin` 位来自 `SETTINGS_SECTIONS[].adminOnly`（utils.js 唯一来源）——
-// 「处理 / AI 模型」配置按账号分文件存储（users/<uid>/.yekitrim/），普通账号**应该**能配自己的；
+// 「AI 模型」配置按账号分文件存储（users/<uid>/.yekitrim/），普通账号**应该**能配自己的；
 // 「接入 / 系统」动的是部署与账本，仍然 admin-only。
 const SETTINGS_ROUTES = SETTINGS_SECTIONS.map((s) => ({
   path: `/settings/${s.key}`,
@@ -48,31 +28,31 @@ const routes = [
   {
     path: '/p/:pid',
     children: [
-      { path: '', name: 'project-root', beforeEnter: projectEntryGuard, component: () => import('./views/PrepareView.vue') },
-      { path: 'prepare', name: 'project-prepare', component: () => import('./views/PrepareView.vue') },
-      { path: 'slices', name: 'project-slices', component: () => import('./views/ProjectSlicesView.vue') },
-      { path: 'polish', name: 'project-polish', component: () => import('./views/PolishView.vue') },
-      { path: 'polish/:clip', name: 'project-polish-clip', component: () => import('./views/PolishView.vue') },
+      // S5：`/p/:pid` 不再用 current_stage 猜落点 → 上次访问的 stage（wb.last）→ 否则 prepare。
+      { path: '', name: 'project-root', redirect: (to) => ({
+        name: 'stage-' + (wb.last && String(wb.last.pid) === String(to.params.pid) ? (wb.last.step || 'prepare') : 'prepare'),
+        params: to.params
+      }) },
+      { path: 'prepare', name: 'stage-prepare', meta: { stage: 'prepare' },
+        component: () => import('./stages/prepare/PrepareWorkbench.vue') },
+      { path: 'slices', name: 'stage-slices', meta: { stage: 'slices' },
+        component: () => import('./stages/slices/SliceWorkbench.vue') },
+      { path: 'polish', name: 'stage-polish', meta: { stage: 'polish' },
+        component: () => import('./stages/polish/PolishWorkbench.vue') },
+      { path: 'polish/:clip', name: 'stage-polish-edit', meta: { stage: 'polish' },
+        component: () => import('./stages/polish/PolishWorkbench.vue') },
+      { path: 'polish/:clip/cover', name: 'stage-polish-cover', meta: { stage: 'polish' },
+        component: () => import('./stages/polish/PolishWorkbench.vue') },
+      { path: 'polish/:clip/export', name: 'stage-polish-export', meta: { stage: 'polish' },
+        component: () => import('./stages/polish/PolishWorkbench.vue') },
       { path: 'settings', name: 'project-settings', component: () => import('./views/ProjectSettingsView.vue') }
     ]
   },
   { path: '/ingest', name: 'ingest', component: () => import('./views/IngestView.vue') },
-  { path: '/settings', redirect: '/settings/config' },
-  // 旧设置子页（账号 / 用量与诊断）已并入「系统」
-  { path: '/settings/account', redirect: '/settings/system' },
-  { path: '/settings/monitor', redirect: '/settings/system' },
+  { path: '/settings', redirect: () => ({ name: 'settings-' + SETTINGS_SECTIONS[0].key }) },
   ...SETTINGS_ROUTES,
 
-  // ---- 旧路径 redirect（v5 之前的路由全部保留兼容） ----
-  { path: '/projects', redirect: '/workbench' },
-  // 旧路由的 :cfg 是 config 路径；新作用域只认数字项目 id，路径形式一律回首页
-  { path: '/project/:cfg', redirect: (to) => /^\d+$/.test(to.params.cfg) ? `/p/${to.params.cfg}` : '/workbench' },
-  { path: '/project/:cfg/:rest(.*)', redirect: (to) => /^\d+$/.test(to.params.cfg)
-    ? `/p/${to.params.cfg}/${to.params.rest || 'prepare'}`.replace(/\/preview$/, '/prepare')
-    : '/workbench' },
-  { path: '/polish', redirect: '/workbench' },
-  { path: '/jobs', redirect: '/workbench' },
-  { path: '/models', redirect: '/workbench' },
+  // 未知路径 → 首页
   { path: '/:pathMatch(.*)*', redirect: '/workbench' }
 ]
 

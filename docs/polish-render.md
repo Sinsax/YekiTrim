@@ -124,8 +124,8 @@ Takumi **只按内嵌族名建族**，id ≠ 内嵌族名时（id 是文件名�
 
 ## §6 覆盖层色档与字幕折行：两份实现的事故复盘
 
-**覆盖层色档**：`overlay_type == "gradient"` 的有效色档规则见 `yekitrim-render-core/src/timeline.rs::overlay_stops`；
-四处实现为 `timeline.rs`、`templates/index.html`（**出片权威路径**）、`engine.js`、`PolishPreview.vue`。
+**覆盖层色档**：`overlay_type == "gradient"` 的有效色档规则见 `docs/plan/overlay-stops-contract.md`；
+现役实现为 `templates/index.html`（**出片权威路径**）、`engine.js`、`PolishPreview.vue`（经 engine 消费）。
 另两档 `fade_in` / `fade_out`（黑场淡入/淡出，2026-09 新增，内建 `intro-black` 随之退役）**不铺色档**：
 整窗就是过渡（`opacity × (1 − dt/dur)`，`fade_out` 镜像）、**不叠 0.4s 包络** —— 分支必须排在包络之前，
 否则起点不透明度被乘成 0、「开头渐入没生效」。片头那份由 `process` **只在初次后处理**补 `fade_in` 事件。

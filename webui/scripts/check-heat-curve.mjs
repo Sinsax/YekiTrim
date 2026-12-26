@@ -148,7 +148,9 @@ check('读数取到第 2 桶，且带上两路的原始量', readA && readA.inde
 //   · 序列必须**只在 `loadData` 里建一次** —— 用户口径 2026-10「按 polish init 时的数据算即可，
 //     不做随编辑即时重算」；把 `subtitles` 接进 computed 就是那条口径的反面（且看不出来）。
 const VIEW = join(repo, 'webui', 'src', 'components', 'TimelineEditor.vue')
-const viewSrc = readFileSync(VIEW, 'utf8')
+// S6：热度带 / 标尺的模板与样式搬进 TimelineLaneTracks —— 读父 + 子两份源码的并集。
+const viewSrc = readFileSync(VIEW, 'utf8') + '\n'
+  + readFileSync(join(repo, 'webui', 'src', 'components', 'polish', 'timeline', 'TimelineLaneTracks.vue'), 'utf8')
 
 function assemblyProblems(src) {
   const out = []

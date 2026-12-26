@@ -208,11 +208,11 @@ const isAdmin = computed(() => authState.user?.role === 'admin')
 const current = computed(() => {
   if (route.name === 'workbench') return 'home'
   if (route.name === 'ingest') return 'ingest'
-  // 设置页拆成了子页（settings-config / settings-llm…）：认 meta 标记，别写死路由名
+  // 设置页拆成了子页（settings-llm / settings-integrations…）：认 meta 标记，别写死路由名
   if (route.meta?.settings) return 'settings'
   return 'project'
 })
-const viewingStep = computed(() => (route.name?.startsWith('project-') ? String(route.name).split('-')[1] : ''))
+const viewingStep = computed(() => String(route.meta?.stage || ''))
 
 /** 全局入口列表（role 过滤；存储/管理属于 P5，未实现前不显示假入口）。icon 供折叠轨用。 */
 const entries = computed(() => {

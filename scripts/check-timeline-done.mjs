@@ -8,7 +8,10 @@
 import fs from 'node:fs'
 
 const SRC = 'webui/src/components/TimelineEditor.vue'
-const src = fs.readFileSync(SRC, 'utf8')
+// S6：属性面板模板在 TimelinePropsPanel —— 读父 + 子两份源码（同一套判据）。
+const src = fs.readFileSync(SRC, 'utf8') + '\n'
+  + fs.readFileSync('webui/src/components/polish/timeline/TimelinePropsPanel.vue', 'utf8')
+  + '\n' + fs.readFileSync('webui/src/components/polish/timeline/TimelineLaneTracks.vue', 'utf8')
 
 let pass = 0, fail = 0
 function check(label, cond, detail) {
@@ -73,8 +76,10 @@ console.log('\n── 构建产物：dist ──')
 const idx = fs.readFileSync('webui/dist/index.html', 'utf8')
 const chunk = (idx.match(/assets\/(index-[A-Za-z0-9_-]+\.js)/) || [])[1]
 check('dist/index.html 能定位入口', !!chunk)
-const files = fs.readdirSync('webui/dist/assets').filter((f) => /^PolishView-.*\.js$/.test(f))
-check('PolishView chunk 存在', files.length === 1, files.join(','))
+// S5 删了旧 PolishView → 现役精修页 chunk 是 PolishWorkbench（TimelineEditor 被打进这一块）。
+// 锚点跟着页面改名走（判据本身不变：dist 里必须有含 TimelineEditor 的那个 chunk）。
+const files = fs.readdirSync('webui/dist/assets').filter((f) => /^PolishWorkbench-.*\.js$/.test(f))
+check('PolishWorkbench chunk 存在', files.length === 1, files.join(','))
 if (files.length === 1) {
   const dist = fs.readFileSync('webui/dist/assets/' + files[0], 'utf8')
   // 缩小后：拖拽松手那段应有 commitEdit 的调用点，且总数比"仅三个出口"多

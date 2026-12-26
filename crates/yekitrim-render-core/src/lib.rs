@@ -12,4 +12,3 @@
 pub mod easing;
 pub mod legacy;
 pub mod types;
-pub mod timeline;

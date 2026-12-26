@@ -55,8 +55,7 @@
   用户删掉之后不再补）。**别往回加内建黑幕** —— 它没有手动入口、用户改不了，这正是退役的原因。
 - ⚠️ **色档求值器必须保证返回 ≥2 档且无空串**：出片路径按 `addColorStop(i/(n-1))` 铺档，
   `n == 1` 是 `0/0 = NaN` 抛 `IndexSizeError`、空串色档抛 `SyntaxError`，
-  两者都会**打断整个 chunk 的渲染**。四处实现（`yekitrim-render-core/src/timeline.rs`、
-  本模板、`engine.js`、`PolishPreview.vue`）以本模板为准。
+  两者都会**打断整个 chunk 的渲染**。现役实现（本模板、`engine.js`、`PolishPreview.vue` 经 engine 消费）以本模板为准；旧 CPU 参考 `timeline.rs` 已删。
 - ⚠️ **`drawStageBackdrop` 必须画在视频层之前**：出片是 canvas 逐帧绘制，DOM 的 `#bg-video-wrap`
   **完全不参与导出** —— `clearRect` 之后的透明区落进 JPEG 就是纯黑。只把 `stage.bg` 消费在 DOM 上，
   表现就是「预览里有模糊底、成片被 shake / 画中画 / 手持摇摆挪开露纯黑」：**不报错、不崩溃，

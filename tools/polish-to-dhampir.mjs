@@ -7796,7 +7796,7 @@ export function translate(config, clipDir, outPath, options = {}) {
   }
 
   const doc = {
-    project_schema: 1,
+    project_schema: 2,
     generator: { app: 'dhampir', version: '0.0.1' },
     meta: {
       title: config.project?.name ?? 'translated',
@@ -7805,7 +7805,6 @@ export function translate(config, clipDir, outPath, options = {}) {
     },
     assets,
     timeline: { schema: 4, timebase, markers: [], tracks },
-    view: { playhead: 0, selection: null, zoom: 1 },
     // **画布底色**（零图层）：`bg_mode = color|black` 时把颜色交给底座当**清屏色**。
     // ⚠️ 不要为它加图层：加一层"有素材的图层"会触发底座分段路径的逐帧泄漏（长片 OOM，实测 2 层 1500 帧）。
     // `blur` 那条腿是**图层级**的（同源层 + 模糊），与这里的清屏色无关（它还关着，见 STAGE_BG 那两段）。

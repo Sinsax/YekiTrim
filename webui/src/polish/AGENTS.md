@@ -5,7 +5,7 @@
 ## 职责
 
 > **定位（决策 D-1，整改 T15）**：`engine.js` 是**近似预览腿**（无 WebGPU 时的降级），**不是出片路径**；
-> 真值方向 = 转译器（`tools/polish-to-dhampir.mjs`）+ `yekitrim-render-core/src/timeline.rs` 的时间线数学。
+> 真值方向 = 转译器（`tools/polish-to-dhampir.mjs`）+ Dhampir 求值；旧 `render-core/timeline.rs` 已删（2026-12-25 S3）。
 > 它**允许**视觉细节差（噪点图案 / 部分特效强度 / 合成细节），但**时刻·时长·落点·描边宽度·档位倍率**
 > 这类语义仍逐值对拍（13 条 parity 判据 11 条保留、2 条降级 —— 归类见 `crates/yekitrim-polish/AGENTS.md`）。
 > 想验像素就走底座那条（`scripts/check-render-visible.mjs` / `.workbuddy` 探针），别在这里加像素判据。
@@ -15,8 +15,8 @@
 预览求值器）。⚠️ **真实出片路径**由**底座 Dhampir** 走（`tools/polish-to-dhampir.mjs` 把 `polish.toml`
 转译成底座工程）；`templates/index.html` 是**参照实现**（它当年是 canvas 那条腿的模板，那条腿已删除），
 转译器是它的平行重写 —— 两边仍然必须同口径，但"改模板 = 改出片"这句话**不再成立**。
-⚠️ 曾经还有第三条 `yekitrim-render-core/src/timeline.rs`（wgpu 路径）—— 那条链连同 `yekitrim-wasm` 已整体删除
-（GPU 那侧交给独立的 Dhampir 底座）；`timeline.rs` 还在，但只剩 CPU 参考与覆盖层契约的正文，**不是预览的参照**。
+⚠️ 曾经还有第三条 `yekitrim-render-core/src/timeline.rs`（wgpu 路径）—— 那条链连同 `yekitrim-wasm` 已整体删除，
+旧 CPU 参考 `timeline.rs` 也在 2026-12-25 S3 删除（GPU 那侧交给独立的 Dhampir 底座）。覆盖层契约见 `docs/plan/overlay-stops-contract.md`。
 `canvas.js` 是画布参数 SSOT，
 `audio.js` 是 SFX 播放器与全应用共用的音量读写，`fonts.js` 按需加载项目字体。
 
@@ -46,7 +46,7 @@
 
 - ⚠ **改特效表现先改 `crates/yekitrim-polish/templates/index.html`，再同步移植到这里**：预览与出片
   必须一致（漂移的表现就是"面板里设了、预览/成片里没有"或"预览与成片断行/落点不一致"）。
-- **覆盖层（overlay）的契约 = 一条规则，四处实现**（`timeline.rs::overlay_stops` 的文档注释里有全文）：
+- **覆盖层（overlay）的契约 = 一条规则，现役两处 JS 实现**（全文见 `docs/plan/overlay-stops-contract.md`）：
   `overlay_type == "gradient"` 的有效色档是 —— `colors` 滤掉空串后 ≥2 档就用它 / 恰好 1 档则用它 +
   同色零透明凑两档 / 没有 `colors` 但有 `color` 则 `[color, 同色零透明]` / 都没有就不渲染；
   `"color"` 以 `color` 为准、缺失时退回 `colors[0]`。**单色一律「该色 → 透明」**（用户定的语义）。
@@ -59,7 +59,7 @@
   空串色档抛 `SyntaxError`，两者都会**打断整个 chunk 的渲染**）；⚠ 兜底出来的第二档必须是
   **同色零透明**（`overlayFadeStop`），**不能用 CSS 的 `transparent`** —— canvas 渐变在非预乘空间
   插值会插出暗红，而 CSS 那边两者等价，写 `transparent` 恰好让**浏览器预览与出片观感不一致**。
-  四处实现：`yekitrim-render-core/src/timeline.rs`、`templates/index.html`（**出片权威路径**）、
+  现役实现：`templates/index.html`（**出片权威路径**）、
   `engine.js`、`PolishPreview.vue`（经 engine 的 `gradientCss`）。漂移检查跑
   `node webui/scripts/check-overlay.mjs`。
 - ⚠ 两处 DOM/GSAP 预览的渐变 CSS **结尾那个 `)` 不能省** —— 少了它整条 `background` 非法被浏览器
@@ -75,7 +75,7 @@
   945px，普通长字幕必折行）。改一边就同时改另一边，并用 `node webui/scripts/check-caption-wrap.mjs`
   对拍（21 项 + 4 处变异自证）。
 - ⚠ **手持摇摆 `handheld` 一份参数表 + 两个 JS 副本**（模板 `handheldSway` / `engine.js handheldSway`）：
-  Rust↔JS 由 `timeline.rs::handheld_sway_matches_js_reference` 的采样点钉住，两个 JS 由
+  Rust↔JS 由 `types.rs::handheld_sway_matches_js_reference` 的采样点钉住，两个 JS 由
   `node webui/scripts/check-handheld.mjs` 对拍（**改常数三处必须同步**；脚本自带扰动自证）。
   波形是**纯 `t` 的函数**（无累积状态）；⚠ **竖屏（`vertical = true`）跟运镜一起屏蔽**：
   `engine.js cameraAt` 的竖屏分支返回 `handheld: 0`（四条求值路径全部归零，DOM 预览层共用

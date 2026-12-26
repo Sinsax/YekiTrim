@@ -25,177 +25,14 @@
       </nav>
       <div class="settings-body">
 
-    <!-- 程序配置：ASR / 检测 / 剪切 / Chrome（写入 .yekitrim/config.toml） -->
-    <template v-if="section === 'config'">
-    <!-- 内容列：所有分页共用 .settings-block（min(760px,100%)、左对齐）—— 别在每页各写一份 max-width -->
-    <div class="settings-block" data-cap="settings.config">
-    <div class="section-title row spread">
-      <span>程序配置</span>
-      <span class="row">
-        <button class="btn" @click="toggleSource">
-          <Icon name="edit" :size="13" /> {{ editSource ? '返回表单' : '编辑源文件' }}
-        </button>
-      </span>
-    </div>
-
-    <!-- 保存条（sticky）：自动保存的状态 + 手动按钮都在这儿。
-         ⚠️ 表单改动**防抖 1.2s 自动保存**（见 AUTO_SAVE_MS）；源文件模式只能手动存。 -->
-    <div class="llm-savebar" :class="{ dirty: globalDirty }" data-config-savebar>
-      <span v-if="autoSave.state === 'saving'" class="llm-saved">自动保存中…</span>
-      <span v-else-if="autoSave.state === 'err'" class="llm-save-err" :title="autoSave.error">自动保存失败</span>
-      <span v-else-if="globalDirty" class="llm-dirty" title="停手 1.2 秒后自动保存"><i></i>有改动 · 稍后自动保存</span>
-      <span v-else-if="autoSave.state === 'ok' && autoSave.at" class="llm-saved">已自动保存 · {{ autoSave.at }}</span>
-      <span v-else class="llm-saved">{{ savedAt ? '已保存 · ' + savedAt : '没有改动' }}</span>
-      <span class="llm-savebar-spacer"></span>
-      <span v-if="editSource" class="llm-saved">源文件模式：手动保存</span>
-      <button type="button" class="btn btn-primary flex-none" :disabled="!loaded || globalSaving" @click="saveGlobal()">
-        <Icon name="save" :size="13" /> {{ globalSaving ? '保存中…' : (editSource ? '保存源文件' : '保存配置') }}
-      </button>
-    </div>
-    <div v-if="configError" class="error-banner">
-      <Icon name="alert" :size="15" />
-      <div>
-        <b>config.toml 解析失败，配置已忽略</b>
-        <div class="muted small mt-4">{{ configError }}</div>
-        <div class="muted small mt-4">按上面的行号改好再保存（会校验语法）</div>
-      </div>
-    </div>
-    <div v-if="!loaded" class="error-banner">
-      <Icon name="alert" :size="15" />
-      <div>
-        <b>配置未加载，显示的是默认值</b>
-        <div class="muted small mt-4">保存已禁用，避免写回默认值；刷新重试</div>
-      </div>
-    </div>
-    <div class="card">
-      <template v-if="!editSource">
-        <div class="muted small mb-8">只放常用项，其余在「高级参数」里</div>
-
-        <!-- ① 转写 -->
-        <div class="form-section">
-          <div class="form-section-title">转写</div>
-          <div class="form-grid">
-            <div class="mode-field span-2">
-              <label for="asrMode">模式</label>
-              <select id="asrMode" v-model="form.asr.mode">
-                <option value="single">单模型</option>
-                <option value="hybrid">双模型</option>
-              </select>
-              <span class="muted small mode-hint">{{ asrModeHint }}</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- ② 检测（首屏只留主播名；LLM 评分权重等调参进「高级参数」） -->
-        <div class="form-section">
-          <div class="form-section-title">检测</div>
-          <div class="form-grid">
-            <div class="span-2">
-              <label>主播名（默认值）</label>
-              <input v-model="form.detection.vtuber_name" type="text"
-                     placeholder="只用于产物标题，切片时不用"
-                     title="只用于产物标题（`标题【名】`）：不参与切片、不参与目录命名。填错不影响已剪片段，改完刷新精修页即可；每个工程可在出片页覆盖">
-            </div>
-          </div>
-        </div>
-
-        <!-- ③ 输出 -->
-        <div class="form-section">
-          <div class="form-section-title">输出</div>
-          <div class="form-grid">
-            <div class="span-4">
-              <label>输出目录</label>
-              <input v-model="form.cutting.output_dir" type="text">
-            </div>
-            <div class="check-field span-2">
-              <input id="overwrite" v-model="form.cutting.overwrite" type="checkbox">
-              <label for="overwrite">覆盖已有文件</label>
-            </div>
-          </div>
-        </div>
-
-        <!-- ④ 高级：提示词 + 全部调参。默认收起 —— 这些是"默认值就是最佳实践"的旋钮，
-             摊开只会把常用项淹掉（用户口径："死配置或者最佳配置就隐藏吧"）。 -->
-        <details class="form-adv">
-          <summary>高级参数<span class="muted small">断句 / 调参</span></summary>
-
-          <!-- 识别与检测的**开关/调参**：首屏只留「模式 / 主播名 / 输出目录 / 覆盖已有文件」，
-               这些默认值已按实测调好的旋钮收进这里（隐藏 ≠ 删除，表单一字未改）。 -->
-          <div class="form-section">
-            <div class="form-section-title">识别与检测<span class="t-sub">默认值已按实测调好</span></div>
-            <div class="form-grid">
-              <div class="check-field span-2">
-                <input id="vadEnabled" v-model="form.asr.vad" type="checkbox">
-                <label for="vadEnabled" title="single 模式快 2~3 倍，hybrid 不受影响">VAD 只解码语音段</label>
-              </div>
-              <!-- ⚠️ **「LLM 订正转录」不暴露给前端**（用户 2026-11-27：这条链路问题很大、不好用，
-                   等日后做好再发布）。字段仍在 <data>/users/<uid>/config.toml 的 [asr] 里、
-                   表单也照原样带进带出（隐藏 ≠ 删除），要改走「编辑源文件」。
-                   **别把勾选框加回来** —— 加回来就等于对用户承诺了一个还没做好的功能。 -->
-              <!-- ⚠️ S4：「LLM 评分权重」已搬进 llm.toml 的 [llm.links.detect.run].llm_score_weight，
-                   入口在「设置 → LLM 配置 → 链路配置」页里（这一页只放 config.toml 的项）。 -->
-            </div>
-          </div>
-
-          <!-- ⚠️ 「提示词」整组**已搬到 LLM 配置页**（2026-10，用户要求）：参考标题与两个检测
-               prompt 都是喂给 LLM 的文本，摆在"程序配置"里要跨页找。**别在这里加回来。** -->
-
-          <div class="form-section">
-            <div class="form-section-title">断句与分块<span class="t-sub">默认值已按实测调好</span></div>
-            <div class="form-grid">
-              <SliderField v-model="form.asr.chunk_duration" class="span-2" label="分块时长" unit="s"
-                           :min="20" :max="300" :step="10" />
-              <SliderField v-model="form.asr.chunk_overlap" class="span-2" label="块间重叠" unit="s"
-                           :min="0" :max="60" :step="1" />
-              <SliderField v-model="form.asr.segment_gap" class="span-2" label="强停顿阈值" unit="s"
-                           :min="0.3" :max="5" :step="0.1" />
-              <SliderField v-model="form.asr.breath_gap" class="span-2" label="气口" unit="s"
-                           :min="0.1" :max="1" :step="0.05" />
-              <SliderField v-model="form.asr.soft_cut_secs" class="span-2" label="标点软切" unit="s"
-                           :min="1" :max="20" :step="0.5" />
-              <SliderField v-model="form.asr.max_segment_chars" class="span-2" label="字数硬上限"
-                           :min="10" :max="80" :step="1" />
-              <SliderField v-model="form.asr.snap_window" class="span-2" label="吸附半径" unit="s"
-                           :min="0" :max="2" :step="0.05" />
-              <SliderField v-model="form.asr.num_workers" class="span-2" label="并行数" hint="0 = 自动"
-                           :min="0" :max="32" :step="1" />
-            </div>
-          </div>
-
-          <div class="form-section">
-            <div class="form-section-title">VAD 与解码<span class="t-sub">默认值已按实测调好</span></div>
-            <div class="form-grid">
-              <SliderField v-model="form.asr.vad_threshold" class="span-2" label="VAD 阈值"
-                           :min="0" :max="1" :step="0.05" hint="调高 = 多解码、少省时间" />
-              <SliderField v-model="form.asr.vad_rescue_db" class="span-2" label="电平兜底" unit="dB"
-                           :min="0" :max="40" :step="1" hint="0 = 关" />
-              <SliderField v-model="form.asr.max_new_tokens" class="span-2" label="解码上限" hint="token"
-                           :min="128" :max="2048" :step="64" />
-              <SliderField v-model="form.asr.segment_padding" class="span-2" label="解码余量" unit="s"
-                           :min="0" :max="1" :step="0.05" hint="实测非 0 会扰动文本" />
-              <SliderField v-model="form.detection.danmaku_window_secs" class="span-2" label="弹幕窗口" unit="s"
-                           :min="1" :max="60" :step="1" />
-            </div>
-          </div>
-        </details>
-      </template>
-
-      <template v-else>
-        <div class="muted small mb-8" title="保存后立即生效；「返回表单」会放弃未保存的修改">直接编辑 config.toml 原文</div>
-        <textarea v-model="globalRaw" rows="24" class="mono source-editor"></textarea>
-      </template>
-    </div>
-    </div>
-    </template>
-
     <!-- LLM 配置：写入 .yekitrim/llm.toml -->
-    <template v-else-if="section === 'llm'">
+    <template v-if="section === 'llm'">
     <!-- ⚠️ 这一页列多（链路表 7 列）⇒ 用 settings-wide 放宽内容列；760px 下表格必然横滚
          （表格 718 + 每格 padding ≈ 800），而横滚的表格在设置页里第一次见就是"不好用"。
          别的子页仍用默认 760（见 .settings-block 的口径）。 -->
     <div class="settings-block settings-wide">
     <!-- /api/config 读失败：表单里是**默认值**，而「保存」只是变灰、没有任何说明 ——
-         这一页必须和程序配置页一样把原因摆出来（读不到就别让用户以为界面自己变了）。 -->
+         这一页必须把原因摆出来（读不到就别让用户以为界面自己变了）。 -->
     <div v-if="loadFailed" class="error-banner" data-llm-load-error>
       <Icon name="alert" :size="15" />
       <div>
@@ -475,16 +312,14 @@ import { localNoAuth as localNoAuthFromServer, localNoAuthKnown, multiUser as mu
 import { useDisclosure } from '../composables/useDisclosure'
 import { confirmDialog } from '../stores/dialog'
 
-// 子页 key 由路由的 props 传进来（config / llm / account / integrations / monitor）。
-// 五块内容都留在这一个组件里：表单状态、/api/config 的加载与保存、源码编辑器都在这一处，
+// 子页 key 由路由的 props 传进来（llm / integrations / system）。
+// 三块内容都留在这一个组件里：LLM 表单状态与 /api/config 的加载与保存在这一处，
 // 拆成子组件反而要额外铺一层 props/emit。
 const props = defineProps({
-  section: { type: String, default: 'config' }
+  section: { type: String, default: 'llm' }
 })
 const active = computed(() => settingsSection(props.section))
 
-const globalRaw = ref('')
-const configError = ref('')
 /** 模型能力（caps）：`GET /api/config/llm/catalog`（内置目录）+ 探针带回的那份**覆盖**它；null = 未知。 */
 const caps = ref(null)
 const capsSource = ref('')
@@ -505,7 +340,6 @@ const referenceTitlesText = ref('')
 const referenceTitlesDefault = ref([])
 /** 输入框里那份是不是**刚从内建默认值填进去的**（用户一改/一清空就置 false）。只驱动那行提示文案。 */
 const referenceTitlesFromDefault = ref(false)
-const asrModeHint = computed(() => form.asr.mode === 'hybrid' ? 'SenseVoice 打轴 + qwen3 填词' : 'SenseVoice')
 /**
  * 本地免登录位（`GET /api/health.local_no_auth`）—— **与 `App.vue` 同一口径**：
  * 本地模式下没有"注册/邀请"这回事，收起「注册与邀请码」那张卡。
@@ -552,7 +386,6 @@ const visibleSections = computed(() =>
 )
 /** 「运行日志」默认不挂载：一进 monitor 子页就连 SSE 会一直占着连接（P3）。 */
 const { open: logsOpen, toggle: toggleLogs } = useDisclosure('settings.logs', false)
-const editSource = ref(false)
 // 只有成功读到 /api/config 才允许保存：否则表单里的内建默认值会覆盖真实配置
 const loaded = ref(false)
 /** 服务端 llm_config 还是 v4 之前的形状（旧二进制）—— 界面据它拦保存并说明原因 */
@@ -562,33 +395,6 @@ const loadFailed = ref(false)
 const configLoadError = ref('')
 
 const form = reactive({
-  asr: {
-    mode: 'single',
-    num_workers: 0,
-    chunk_duration: 60,
-    chunk_overlap: 10,
-    segment_gap: 1,
-    breath_gap: 0.25,
-    soft_cut_secs: 6,
-    max_segment_chars: 30,
-    snap_window: 0.3,
-    segment_padding: 0,
-    max_new_tokens: 256,
-    vad: true,
-    vad_threshold: 0.5,
-    vad_rescue_db: 16,
-    llm_correct: false
-  },
-  // ⚠️ S4：提示词三件与评分权重已经搬进 llm.toml（见下 form.llm.detectPrompt / detectRun），
-  // 这里只剩 config.toml 真正还在的 [detection] 键。
-  detection: {
-    danmaku_window_secs: 10,
-    vtuber_name: ''
-  },
-  cutting: {
-    output_dir: './output',
-    overwrite: false,
-  },
   // **v4 形状**（L1 定案；L3 界面接的就是它）：active / max_concurrent / defaults /
   // providers[] / models[] / links{}。⚠️ 别把 v3 的顶层 api_key / base_url / model / params / overrides
   // 写回来 —— 后端 v4 里那些键**已经没人读**（写了就是静默不生效）。
@@ -898,41 +704,6 @@ function clampNum(v, min, max, fallback) {
   return Math.min(max, Math.max(min, n))
 }
 
-// 表单只覆盖常用项：保存时按 section/key 合并进 config.toml，
-// 未在表单中暴露的 section（如 [correct] 订正 prompt）与注释都会原样保留。
-function buildGlobalPatch() {
-  const f = form
-  return {
-    asr: {
-      mode: f.asr.mode || 'single',
-      num_workers: Number(f.asr.num_workers) || 0,
-      chunk_duration: Number(f.asr.chunk_duration) || 60,
-      chunk_overlap: Number(f.asr.chunk_overlap) || 10,
-      segment_gap: Number(f.asr.segment_gap) || 1,
-      breath_gap: Number(f.asr.breath_gap ?? 0.25),
-      soft_cut_secs: Number(f.asr.soft_cut_secs ?? 6),
-      max_segment_chars: Number(f.asr.max_segment_chars) || 30,
-      snap_window: Number(f.asr.snap_window ?? 0.3),
-      segment_padding: Number(f.asr.segment_padding ?? 0),
-      max_new_tokens: Number(f.asr.max_new_tokens) || 256,
-      vad: !!f.asr.vad,
-      vad_threshold: Number(f.asr.vad_threshold ?? 0.5),
-      vad_rescue_db: Number(f.asr.vad_rescue_db ?? 16),
-      llm_correct: !!f.asr.llm_correct
-    },
-    // ⚠️ S4：提示词三件 / 评分权重**不住 config.toml 了**（住 llm.toml 的 [llm.links.detect.*]）。
-    // 这里再写就会把已退役的键复活 —— patch 只合并不删，而文件已是 v5、迁移不会再跑。
-    detection: {
-      danmaku_window_secs: Number(f.detection.danmaku_window_secs) || 10,
-      vtuber_name: f.detection.vtuber_name || ''
-    },
-    cutting: {
-      output_dir: f.cutting.output_dir || './output',
-      overwrite: !!f.cutting.overwrite
-    },
-  }
-}
-
 /** 「要求 JSON 输出」的真源 = **[llm.defaults] json_mode**（v4 的一等公民键）。
  *
  *  ⚠️ 以前它是个"视图"：勾选要同时改 `[llm.params] json_mode` 与 `extra_params.response_format`
@@ -1234,37 +1005,8 @@ async function loadDialects() {
 async function loadConfig() {
   try {
     const d = await api('/api/config')
-    globalRaw.value = d.global_raw || ''
-    // config 解析失败时后端会给出原因，必须显式提示，否则表单只是静默显示默认值
-    configError.value = d.config_error || ''
     // 留空「参考标题」时**实际会用**的那几条（服务端给，别在前端再抄一份字面量）。
     referenceTitlesDefault.value = Array.isArray(d.reference_titles_default) ? d.reference_titles_default : []
-    // 用 global_config（只含 .yekitrim/config.toml）：这块表单编辑的就是**程序配置**，
-    // merged 配置会被某个工程的 yekitrim.toml 覆盖，表单就会和源文件对不上。
-    // （2026-10-03 起 /api/config 不再回 merged 的 `config`，那个兜底随之删掉。）
-    const c = d.global_config || {}
-    if (c.asr) Object.assign(form.asr, {
-      mode: c.asr.mode || 'single',
-      num_workers: c.asr.num_workers ?? 0,
-      chunk_duration: c.asr.chunk_duration ?? 60,
-      chunk_overlap: c.asr.chunk_overlap ?? 10,
-      segment_gap: c.asr.segment_gap ?? 1,
-      llm_correct: !!c.asr.llm_correct,
-      breath_gap: c.asr.breath_gap ?? 0.25,
-      soft_cut_secs: c.asr.soft_cut_secs ?? 6,
-      max_segment_chars: c.asr.max_segment_chars ?? 30,
-      snap_window: c.asr.snap_window ?? 0.3,
-      segment_padding: c.asr.segment_padding ?? 0,
-      max_new_tokens: c.asr.max_new_tokens ?? 256,
-      // 没写这一项 = 跟随默认（开）；表单要给个能点的复选框，所以在这里落到布尔值
-      vad: c.asr.vad ?? true,
-      vad_threshold: c.asr.vad_threshold ?? 0.5,
-      vad_rescue_db: c.asr.vad_rescue_db ?? 16
-    })
-    if (c.detection) Object.assign(form.detection, {
-      danmaku_window_secs: c.detection.danmaku_window_secs ?? 10,
-      vtuber_name: c.detection.vtuber_name || ''
-    })
     // LLM 那一半**先**装（提示词 / 参考标题现在住 llm.toml —— 下面那行要用它）
     applyLlmConfig(d)
     ensureEditingProvider()
@@ -1272,17 +1014,13 @@ async function loadConfig() {
     referenceTitlesText.value = (form.llm.detectPrompt.reference_titles || []).join('\n')
     // **留空 ⇒ 把内建默认值填进去**（用户口径，见 `referenceTitlesDefault` 的注释）：
     // 与其他设置项一致 —— 表单显示"实际会用的那一份"，保存时经 syncReferenceTitlesFromText
-    // 写进 config.toml；清空再保存 = 回到预设。
+    // 写进 llm.toml；清空再保存 = 回到预设。
     if (!referenceTitlesText.value.trim() && referenceTitlesDefault.value.length) {
       referenceTitlesText.value = referenceTitlesDefault.value.join('\n')
       referenceTitlesFromDefault.value = true
     } else {
       referenceTitlesFromDefault.value = false
     }
-    if (c.cutting) Object.assign(form.cutting, {
-      output_dir: c.cutting.output_dir || './output',
-      overwrite: !!c.cutting.overwrite,
-    })
     loaded.value = true
     loadFailed.value = false
     configLoadError.value = ''
@@ -1301,18 +1039,16 @@ async function loadConfig() {
 }
 
 // ---- 未保存改动守卫（U8/F3）----
-// 设置页四个子页共用一个实例键（`route.name`），切子页 = 整块重挂：改了没保存，改动**无提示消失**。
+// 设置页各子页共用一个实例键（`route.name`），切子页 = 整块重挂：改了没保存，改动**无提示消失**。
 // 做法与保存语义一致：loadConfig 成功后拍一份表单快照，离开前比对，不一致就 confirmDialog。
 //
-// ⚠️ **三份基线**（不是一份）：L3 起「保存 LLM」与「保存提示词」是两个独立动作，
+// ⚠️ **两份基线**（不是一份）：L3 起「保存 LLM」与「保存提示词」是两个独立动作，
 //    一份基线会让"存了 LLM"顺手把提示词的未保存改动也标成已保存（或反之）。
-//    三块的判定各自只覆盖自己会丢的输入：
+//    两块的判定各自只覆盖自己会丢的输入：
 //      · baseLlm     = form.llm（接口 / 参数 / 链路 / 模型清单（含每模型额外参数））
 //      · basePrompts = ⑤ 提示词那三件的文本（参考标题在 form 外）
-//      · baseGlobal  = 程序配置页那几块 + 源码编辑器的 raw（提示词那三键**除外**：它们归 basePrompts）
 const baseLlm = ref('')
 const basePrompts = ref('')
-const baseGlobal = ref('')
 /** LLM 那半边的状态串：**剔掉提示词**（它归 basePrompts）。
  *
  *  ⚠️ 以前 baseLlm 拍的是整份 `form.llm`，而 form.llm 里就含着 detectPrompt ⇒ 改一个字提示词
@@ -1361,27 +1097,13 @@ function promptStateJSON() {
     pt: form.llm.detectPrompt.prompt_template || ''
   })
 }
-/** 程序配置页那几块的状态串（**剔掉**提示词三键 —— 它们归 basePrompts） */
-function globalStateJSON() {
-  const det = Object.assign({}, form.detection)
-  delete det.system_prompt
-  delete det.prompt_template
-  delete det.reference_titles
-  return JSON.stringify({
-    f: { asr: form.asr, detection: det, cutting: form.cutting },
-    raw: globalRaw.value
-  })
-}
 function snapshotFormBaseline() {
   baseLlm.value = llmStateJSON()
   basePrompts.value = promptStateJSON()
-  baseGlobal.value = globalStateJSON()
 }
-/** 程序配置页那几块脏了没（自动保存按它判断） */
-const globalDirty = computed(() => loaded.value && globalStateJSON() !== baseGlobal.value)
 const formDirty = computed(() => {
   if (!loaded.value) return false
-  return llmDirty.value || promptDirty.value || globalDirty.value
+  return llmDirty.value || promptDirty.value
 })
 
 // ---- 自动保存（2026-11-26 用户口径：改完就存 + 防抖；手动按钮保留）----
@@ -1398,7 +1120,6 @@ let autoQueued = false
 
 function scheduleAutoSave() {
   if (!loaded.value) return
-  if (editSource.value) return   // 源文件模式是手写 TOML，中间态必然非法 —— 只手动保存
   clearTimeout(autoTimer)
   autoTimer = setTimeout(() => { autoTimer = null; runAutoSave() }, AUTO_SAVE_MS)
 }
@@ -1407,7 +1128,7 @@ function scheduleAutoSave() {
 async function runAutoSave() {
   if (autoRunning) { autoQueued = true; return }
   // 手动保存正在飞：等它落地再排下一轮（别把"正在保存"当成自动保存失败）
-  if (promptSaving.value || llmSaving.value || globalSaving.value) {
+  if (promptSaving.value || llmSaving.value) {
     autoTimer = setTimeout(() => { autoTimer = null; runAutoSave() }, 500)
     return
   }
@@ -1421,8 +1142,6 @@ async function runAutoSave() {
   if (props.section === 'llm') {
     if (promptDirty.value) jobs.push(() => savePrompts({ quiet: true, auto: true }))
     if (llmDirty.value) jobs.push(() => saveLlm({ quiet: true, auto: true }))
-  } else if (props.section === 'config' && globalDirty.value) {
-    jobs.push(() => saveGlobal({ quiet: true, auto: true }))
   }
   if (!jobs.length) { autoSave.state = 'idle'; return }
   autoRunning = true
@@ -1445,10 +1164,10 @@ async function runAutoSave() {
   }
 }
 
-// 三块脏标记任一变化就排一次自动保存；全部落回干净时把状态收回 idle
-watch([llmDirty, promptDirty, globalDirty], () => {
+// 两块脏标记任一变化就排一次自动保存；全部落回干净时把状态收回 idle
+watch([llmDirty, promptDirty], () => {
   if (!loaded.value) return
-  if (!llmDirty.value && !promptDirty.value && !globalDirty.value) {
+  if (!llmDirty.value && !promptDirty.value) {
     if (autoSave.state !== 'ok') autoSave.state = 'idle'
     return
   }
@@ -1466,72 +1185,13 @@ onBeforeRouteLeave(async () => {
 })
 
 
-async function toggleSource() {
-  if (!editSource.value) {
-    await loadConfig()
-    editSource.value = true
-  } else {
-    editSource.value = false
-  }
-}
-
-/** 文本框（每行一条）→ `form.detection.reference_titles`。
- *  ⚠️ **两页共用一个函数**（程序配置页的保存 + LLM 页的保存都要它）：
- *  抄两份必然漂移，而漂移的表现是"在某一页改的没生效"。 */
+/** 文本框（每行一条）→ `form.llm.detectPrompt.reference_titles`。
+ *  提示词保存（savePrompts）用它；别在前端再抄一份解析。 */
 function syncReferenceTitlesFromText() {
   form.llm.detectPrompt.reference_titles = referenceTitlesText.value
     .split('\n')
     .map(s => s.trim())
     .filter(Boolean)
-}
-
-/** 「保存配置」的在飞闸（自动保存与手动按钮可能同时到） */
-const globalSaving = ref(false)
-/**
- * 保存程序配置。
- *
- * @param {{ quiet?: boolean, auto?: boolean }} [opts]
- *   quiet = 不弹 toast；auto = **自动保存模式**：不整份重读（重读会把正在编辑的输入框换掉）。
- * @returns {Promise<{ok:boolean, error?:string}>}
- */
-async function saveGlobal(opts = {}) {
-  const quiet = opts && opts.quiet === true
-  const auto = opts && opts.auto === true
-  if (!loaded.value) {
-    const msg = '配置未加载成功，已禁止保存'
-    if (!quiet) toast(msg, 'err')
-    return { ok: false, error: msg }
-  }
-  if (globalSaving.value) return { ok: false, error: '正在保存' }
-  globalSaving.value = true
-  try {
-    syncReferenceTitlesFromText()
-    if (editSource.value) {
-      await api('/api/config/global', { method: 'PUT', body: JSON.stringify({ raw: globalRaw.value }) })
-      if (!quiet) toast('config.toml 已保存')
-    } else {
-      await api('/api/config/global', { method: 'PUT', body: JSON.stringify({ patch: buildGlobalPatch() }) })
-      if (!quiet) toast('程序配置已保存（其余未在表单中的配置保持不变）')
-    }
-    if (auto) {
-      // ⚠️ 自动保存**不重读**：loadConfig() 会把整份表单换成服务端版本 —— 用户正在敲的输入框
-      //    （焦点 / 光标 / 滚动位置）会当场重置。只把基线推到"刚存下的这份"。
-      await nextTick()
-      baseGlobal.value = globalStateJSON()
-      basePrompts.value = promptStateJSON()
-      markSaved()
-      return { ok: true }
-    }
-    await loadConfig()
-    editSource.value = false
-    return { ok: true }
-  } catch (e) {
-    const msg = (e && e.message) || String(e)
-    if (!quiet) toast(msg, 'err')
-    return { ok: false, error: msg }
-  } finally {
-    globalSaving.value = false
-  }
 }
 
 /** 保存失败的原因（**常驻**显示在页面顶部，不是一闪就没的 toast —— P0：400 被吞过，用户以为存上了） */
@@ -1697,14 +1357,13 @@ async function savePrompts(opts = {}) {
 }
 
 onMounted(async () => {
-  // /api/config 只有程序配置与 LLM 两个子页用（含源码编辑器）；模型列表只有「账号与模型」用。
-  // 其余子页的组件自带接口，别白拉一遍。
-  if (props.section === 'config' || props.section === 'llm') loadConfig()
+  // /api/config 只有 LLM 子页用；其余子页的组件自带接口，别白拉一遍。
+  if (props.section === 'llm') loadConfig()
   // API 协议清单只服务右栏「接口连接」的协议下拉（失败退内置清单，界面上标注来源）
   // 方言清单只服务「模型列表 → 推理写法」的候选（失败就空下拉，不影响任何生效值）
   if (props.section === 'llm') { loadProtocols(); loadDialects() }
   // 每个子页都要：标签条靠它过滤掉本地模式 / 单人下不显示的项（store 有缓存，只有首次真发请求）。
-  // ⚠️ 别挪回 `account` 分支里 —— 那样只有进账号页时标签才收缩，别处照旧显示 5 个。
+  // ⚠️ 别挪回某个子页的分支里 —— 那样只有进那一页时标签才收缩，别处照旧显示。
   // 两个位共享同一份 `/api/health` 缓存：第二次 await 直接命中，不会多一个请求。
   localNoAuth.value = await localNoAuthFromServer()
   multiUser.value = await multiUserFromServer()
@@ -1789,7 +1448,7 @@ onMounted(async () => {
 .llm-empty-t { font-weight:700; margin-bottom:4px; }
 
 /* 页头「保存位」：没触发自动保存时是按钮；一旦进自动保存流程就换成状态文字（不可按）。
-   ⚠️ 常驻保存条（data-llm-savebar）已删；程序配置页那份 .llm-savebar 仍在用，别一起删。 */
+   ⚠️ 常驻保存条（data-llm-savebar）已删；.llm-savebar 仍被 LLM 页用着，别一起删。 */
 .llm-head { align-items:center; }
 .llm-head-sub { flex:1 1 auto; min-width:0; }
 .llm-saveslot { display:inline-flex; align-items:center; gap:6px; flex:none; min-height:26px; }

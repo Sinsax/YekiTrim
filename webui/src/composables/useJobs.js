@@ -43,9 +43,9 @@ let coalesceTimer = null
  * 首轮成功加载只**播种** prevStatus、不触发 done 通知。
  *
  * `GET /api/jobs` 回的是**全部历史**（`JobManager::list_scoped` 无条数上限，服务端内存里留着），
- * 首轮若把每条终态任务都当成"刚刚结束"，就会对每条各触发一次失效矩阵
- * （`App.vue` 里 = invalidate + loadProjectData(force) + loadProjects ⇒ 4N 个请求），
- * 还会先把缓存清空、让侧栏与首页读数闪一次 0。只有"首轮之后新出现的终态"才算真的刚结束。
+ * 首轮若把每条终态任务都当成"刚刚结束"，就会对每条各触发一次摘要刷新
+ * （`App.vue` 里 = loadProjectSummary(force) + loadProjects ⇒ 4N 个请求）。
+ * 只有"首轮之后新出现的终态"才算真的刚结束。
  */
 let seeded = false
 

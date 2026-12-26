@@ -35,3 +35,46 @@ export function stickerMargin(cv) { return 32 * stickerScale(cv) }
 
 /** 贴纸上浮量（18 的短边缩放，与 placement.rs Frame::float_up 一致） */
 export function stickerFloatUp(cv) { return 18 * stickerScale(cv) }
+
+/**
+ * 画面构成的等比缩放 = 转译器/模板里的 `FIT`（`SR.w / srcW`，含 `[stage]` 的 padding 与 scale）。
+ *
+ * ⚠️ Dhampir 主层 `transform.scale` = **camera zoom × FIT**（`cameraOffset`: `scale = zoom * FIT`）。
+ * 而 DOM 的 `<video>` 已经由 `object-fit` 适配过一次 ⇒ 把底座 scale 当 CSS `scale()` 用之前
+ * 必须先除掉 FIT（只除 stage 那份，不除 zoom）。不除的症状：720p 代理 → 1080p 画布 FIT=1.5
+ * ⇒ DOM 预览恒定放大 1.5×（4:3 素材进 16:9 是 4.5×）。
+ *
+ * 与 `ProjectFile::stage_draw_rect` / 模板 `stageDrawRect` 逐式同义：
+ * padding 定布局盒 → axis 定画面大小 → 绕盒心乘 scale。源尺寸缺失 / axis 认不出 ⇒ 1（旧行为）。
+ *
+ * @param {object} config 整个 preview config（读 `_canvas.src` / `_canvas.stage`）
+ * @param {{W:number,H:number}} cv
+ */
+export function stageFitFactor(config, cv) {
+  const c = config && config._canvas ? config._canvas : config || {}
+  const st = c.stage || {}
+  const src = c.src || {}
+  const bw = Number(src.width) || 0
+  const bh = Number(src.height) || 0
+  const cw = Number(cv && cv.W) || 0
+  const ch = Number(cv && cv.H) || 0
+  if (!(bw > 0) || !(bh > 0) || !(cw > 0) || !(ch > 0)) return 1
+  let pad = Number(st.padding) || 0
+  const cap = Math.min(cw, ch) / 2 - 1
+  if (pad > cap) pad = cap > 0 ? cap : 0
+  const bwid = cw - pad * 2
+  const bhgt = ch - pad * 2
+  const axis = st.axis || 'fill'
+  let w
+  if (axis === 'x') {
+    w = (bw * bhgt) / bh
+    if (w > bwid) w = bwid
+  } else if (axis === 'y') {
+    w = bwid
+    if ((bh * w) / bw > bhgt) w = (bw * bhgt) / bh
+  } else {
+    w = bw * Math.max(bwid / bw, bhgt / bh)
+  }
+  w *= Number(st.scale) || 1
+  return w / bw
+}

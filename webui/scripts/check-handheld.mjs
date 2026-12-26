@@ -7,7 +7,7 @@
 // 谁漂了，表现就是「WebUI 预览 / 模板预览 / 成片 三者摇摆不一致」——
 // 而且摇摆量很小（±9.5px / ±0.5°），对拍是唯一能在肉眼发现前抓住它的手段。
 //
-// Rust↔(2)(3) 由 `timeline.rs::handheld_sway_matches_js_reference` 用**硬编码期望值**钉住，
+// Rust↔(2)(3) 由 `types.rs::handheld_sway_matches_js_reference` 用**硬编码期望值**钉住，
 // 本脚本把同一组期望值也钉住 JS 两份，并额外对拍**起停状态机**（幅度 0~1 的曲线）：
 // 状态机在模板 `getActiveCamera` 与 engine `cameraAt` 里各有一份循环，
 // 口径（同一段 `min(dur*0.5, 0.6)` 窗口 + hardCut 瞬变 + 跟到下一条运镜）必须一致。
@@ -92,7 +92,7 @@ function check(label, actual, expected) {
 const near = (a, b, tol = 1e-9) => Math.abs(a - b) < tol
 const round = (x, d = 6) => Math.round(x * 10 ** d) / 10 ** d
 
-// ── 1. Rust 参考点（与 timeline.rs::handheld_sway_matches_js_reference 同一组期望值）──
+// ── 1. Rust 参考点（与 types.rs::handheld_sway_matches_js_reference 同一组期望值）──
 // amp=1 全幅，四点覆盖两个正弦分量的相位；amp=0 必须完全静止（与 t 无关）
 const RUST_REF = [
   [0.0, [2.9749944313574055, 5.537746181460179, 0.16289376221300536, 1.0062384515204302]],
@@ -101,7 +101,7 @@ const RUST_REF = [
   [9.9, [-5.095502881135531, -1.5021441809987914, -0.28712740606583997, 1.003292193865482]],
 ]
 
-console.log('与 Rust 参考点逐值对拍（timeline.rs 里硬编码的那四点）')
+console.log('与 Rust 参考点逐值对拍（types.rs 里硬编码的那四点）')
 for (const [label, fn] of [['template', tplSway], ['engine  ', engSway]]) {
   check(`[${label}] amp=0 → 完全静止`, { dx: fn(3.7, 0).dx, dy: fn(3.7, 0).dy, rot: fn(3.7, 0).rot, scale: fn(3.7, 0).scale }, { dx: 0, dy: 0, rot: 0, scale: 1 })
   for (const [t, want] of RUST_REF) {

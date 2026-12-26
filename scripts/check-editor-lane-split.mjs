@@ -43,6 +43,8 @@ import { fileURLToPath } from 'node:url'
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..')
 const TL = join(ROOT, 'webui', 'src', 'components', 'TimelineEditor.vue')
+// S6：属性面板模板在 TimelinePropsPanel —— 判据读**父 + 子两份源码**的并集（同一套判据）。
+const TL_PANEL = join(ROOT, 'webui', 'src', 'components', 'polish', 'timeline', 'TimelinePropsPanel.vue')
 
 let pass = 0
 let fail = 0
@@ -52,6 +54,9 @@ function ok(cond, what) {
 }
 
 const src = readFileSync(TL, 'utf8')
+const panelSrc = readFileSync(TL_PANEL, 'utf8')
+const TL_TRACKS = join(ROOT, 'webui', 'src', 'components', 'polish', 'timeline', 'TimelineLaneTracks.vue')
+const tracksSrc = readFileSync(TL_TRACKS, 'utf8')
 
 // 剥注释 —— 本文件里解释性注释大量提到这些符号，
 // 不剥的话判据会被**它自己让人写下的说明**顶翻。⚠️ `(?<!:)` 避开 `https://`。
@@ -65,7 +70,7 @@ const stripComments = (s) => s
   .replace(/<!--[\s\S]*?-->/g, '')
   .replace(/\/\*[\s\S]*?\*\//g, '')
   .replace(/(^|[^:])\/\/[^\n]*/g, '$1')
-const code = stripComments(src)
+const code = stripComments(src + '\n' + panelSrc + '\n' + tracksSrc)
 
 // ---------------------------------------------------------------------------
 // ① 泳道表：两条，但 `lane` 都是 `'sticker'`
@@ -289,8 +294,9 @@ ok(!/elementMenu|openElementMenu/.test(code),
   // ② **模板里的可见文案**不许含「元素」二字。
   //    ⚠️ 取**剥过注释的**模板段：本文件里解释"为什么不能用元素这个词"的注释
   //       本身就大量含「元素」，不剥就是**判据被自己的说明顶翻**。
-  const tplEnd = src.indexOf('<script')
-  const tpl = stripComments(tplEnd > 0 ? src.slice(0, tplEnd) : src)
+  // S6：两个 SFC 各自的 <template> 段拼起来看（属性面板模板在子组件里）。
+  const tplOf = (s) => { const i = s.indexOf('<script'); return i > 0 ? s.slice(0, i) : s }
+  const tpl = stripComments(tplOf(src) + '\n' + tplOf(panelSrc) + '\n' + tplOf(tracksSrc))
   const visible = []
   // ⚠️ 插值里取**字符串字面量**，不是整条表达式：`{{ elementKindOf(selItem) === 'text' ? '文字' }}`
   //    里的 `elementKindOf` 是**代码**、不是给用户看的字 —— 整条拿去测会**假红**。

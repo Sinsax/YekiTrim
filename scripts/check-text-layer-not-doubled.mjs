@@ -146,7 +146,7 @@ function analyze(src) {
 // ---------------------------------------------------------------------------
 if (process.argv.includes('--self-test')) {
   const { strict: assert } = await import('node:assert')
-  const src = readFileSync(PREVIEW, 'utf8')
+  const src = readFileSync(PREVIEW, 'utf8') + '\n' + ['PreviewStickerLayer.vue','PreviewTextLayer.vue','PreviewCaptionLayer.vue'].map((n) => readFileSync(join(ROOT, 'webui', 'src', 'components', 'polish', 'preview', n), 'utf8')).join('\n')
   let self = 0
   // ① 把 heartbeat 加回集合（2026-10-18 之前的口径）⇒ ③ 必须红
   const addBack = src.replace('const DHAMPIR_NO_DRAW = new Set([', "const DHAMPIR_NO_DRAW = new Set(['heartbeat', ")
@@ -175,7 +175,7 @@ if (process.argv.includes('--self-test')) {
   process.exit(0)
 }
 
-const src = readFileSync(PREVIEW, 'utf8')
+const src = readFileSync(PREVIEW, 'utf8') + '\n' + ['PreviewStickerLayer.vue','PreviewTextLayer.vue','PreviewCaptionLayer.vue'].map((n) => readFileSync(join(ROOT, 'webui', 'src', 'components', 'polish', 'preview', n), 'utf8')).join('\n')
 const { pass, failures } = analyze(src)
 console.log(`文字层不许画两遍：${pass.length} 项通过，${failures.length} 项失败`)
 if (failures.length) {

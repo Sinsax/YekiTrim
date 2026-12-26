@@ -646,7 +646,7 @@ function cameraTransitionSecs(ev, dur, hardCut){
 }
 // 手持摇摆（运镜的附加变种，`Event::Camera::handheld`）——
 // 与 Rust `types::handheld_sway`、`webui/src/polish/engine.js::handheldSway` **逐值同源**：
-// Rust↔engine.js 由 `timeline.rs::handheld_sway_matches_js_reference` 钉住，
+// Rust↔engine.js 由 `types.rs::handheld_sway_matches_js_reference` 钉住，
 // 本副本与 engine.js 由 `webui/scripts/check-handheld.mjs` 对拍。
 // 位移单位 = 1920×1080 输出像素；倾斜是度，绕聚焦中心；波形纯 `t` 的函数（跳帧/seek 结果一致）。
 //
@@ -673,8 +673,8 @@ function evDur(ev, def){
   if(ev.duration != null) return ev.duration;
   return def;
 }
-// 覆盖层「渐变」的有效色档 —— 与 Rust `timeline.rs::overlay_stops` 逐条对齐。
-// 四处实现必须同改：本文件、timeline.rs、webui/src/polish/engine.js、
+// 覆盖层「渐变」的有效色档 —— 与 `webui/src/polish/engine.js::overlayStops` 逐条对齐。
+// 契约见 docs/plan/overlay-stops-contract.md；现役两处实现必须同改：本文件、webui/src/polish/engine.js、
 // webui/src/components/PolishPreview.vue。
 //
 // **保证 ≥2 档且无空串**：canvas 按 i/(n-1) 铺档，n==1 是 0/0=NaN（抛
@@ -1090,7 +1090,7 @@ function init(){
     tl.fromTo('#'+el.id,{scale:0.3,rotation:-15,autoAlpha:0},{scale:1,rotation:0,autoAlpha:1,duration:0.35,ease:'back.out(3)'},et);
     tl.to('#'+el.id,{y:-18*SK,duration:0.4,ease:'power2.out'},et+0.25);
     // 淡出**贴着出点向内**：窗口 = 事件时长 `dur`，起点 = `dur - fadeOut` ⇒ 出点 = 最后一帧。
-    // 与 `getActiveSticker` / `engine.js::stickersAt` / `timeline.rs` / 转译器**同口径**
+    // 与 `getActiveSticker` / `engine.js::stickersAt` / 转译器**同口径**
     //（`fadeOut = min(0.3, dur)`、`fadeStart = et + dur - fadeOut`、隐藏于 `et + dur`）。
     // 旧值 `et+0.35+dur` 把淡出挂到事件**之后**（可见跨度 `dur + 0.65`）✗。
     // ⚠️ 上浮起点 `et+0.25` 是这条腿**自己的既有偏差**（其余处是 `popIn 0.35`）—— 刻意不动。

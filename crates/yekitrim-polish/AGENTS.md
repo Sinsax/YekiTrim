@@ -35,7 +35,7 @@
 
 ### 三条预览腿与判据边界（决策 D-1；推导、13 条清单的划法与"为什么不再加像素判据"见 `docs/polish-history.md` §12）
 
-1. **真值方向 = 转译器 + 时间线数学**：`tools/polish-to-dhampir.mjs` + `yekitrim-render-core/src/timeline.rs`；`engine.js` 那条 DOM 腿是**无 WebGPU 时的降级近似**，允许视觉细节差、**不要求与成片逐像素一致**（Dhampir wasm 才是主预览腿）。
+1. **真值方向 = 转译器 + Dhampir 求值**：`tools/polish-to-dhampir.mjs`；旧的 `yekitrim-render-core/src/timeline.rs` CPU 参考已删（2026-12-25 S3）。`engine.js` 的 DOM 腿是默认的近似预览；Dhampir wasm 是可选的真渲染预览腿。
 2. **13 条 parity 判据里 11 条继续精确对拍**（逐条清单见 §12.2），**只有 2 条降级**：`check-dom-camera-parity` → 容差 **±1px**；`check-noise-parity` → 只验"开关/强度值透传"，不验噪点图案。
 3. ⚠️ **新增 parity 判据前先在这里登记它属于哪一类**；"近似预览 vs 出片"的**像素**判据不再新增 —— 要验像素走底座那条（`scripts/check-render-visible.mjs` 或 `.workbuddy/` 的真像素探针）；真实收益在**删掉第三套渲染实现本身**（T14），不在放宽判据。
 

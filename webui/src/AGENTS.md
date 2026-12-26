@@ -13,8 +13,8 @@ Vue3 工作台的全部前端：壳 + 面包屑、hash 路由、首页 `#/workbe
 - `router.js`：路由表 + 旧路径 redirect + 懒加载 chunk 失效自愈。
 - `utils.js`：`SETTINGS_SECTIONS`（设置页标签/副标题/路由唯一来源）、`redetectWarning()`、
   `clipMatchesEvent`、`stageInfo`、`projectEntryPath`、`STEPS`。
-- `stores/`：`project.js::sourceBadge/sourceLabel`、`workbench.js`（项目列表 + per-pid 缓存 +
-  `invalidate`/`forgetProject`）、`ui.js`（`sideCollapsed`/`fragOpen`/`toggleSide`）、`theme.js`
+- `stores/`：`project.js::sourceBadge/sourceLabel`、`workbench.js`（项目列表 + per-pid 最小摘要 +
+  `loadProjectSummary`/`forgetProject`）、`ui.js`（`sideCollapsed`/`fragOpen`/`toggleSide`）、`theme.js`
   （**哥特浅色/暗色**，见「主题」）、`health.js`（`localNoAuth()` —— 见「本地模式」）。
 - `composables/useJobs.js`：`load()`（单飞 + SSE 合帧）/ `onJobDone(fn)` → 返回退订函数。
 - `composables/useOverlay.js`：弹层通用行为（初始焦点 / Tab 圈定 / **Esc 只关最上层** / 还焦点 /
@@ -107,10 +107,11 @@ Vue3 工作台的全部前端：壳 + 面包屑、hash 路由、首页 `#/workbe
   可能带空格 / `#` / 中文）。而 `polishMap` **按绝对 dir 索引**，判 `polish_ready` 仍用 `dir`。
 
 **设置页**
-- **4 个子页**（`config`/`llm`/`integrations`/`system`）：标签/路由同源于 `SETTINGS_SECTIONS`；旧
-  `account`/`monitor` 已并入 `system`（redirect）。
-- ⚠ `/settings` redirect 到 `config`；`meta.admin` 与高亮挂在每条子路由上，别写回 `route.name === 'settings'`。
-  四块内容同一个 `SettingsView.vue`（`v-if` 切），`LogConsole` 只在 `system` 挂。
+- **3 个子页**（`llm`/`integrations`/`system`）：标签/路由同源于 `SETTINGS_SECTIONS`；旧
+  `account`/`monitor` 已并入 `system`（redirect）。阶段参数（转写 / 检测 / 剪切）不在全局设置里 ——
+  各自在对应阶段 dock（`stages/prepare/PrepareStageSettings.vue` / `stages/slices/SliceDock.vue`）。
+- ⚠ `/settings` redirect 到第一项（现在是 `llm`）；`meta.admin` 与高亮挂在每条子路由上，别写回 `route.name === 'settings'`。
+  三块内容同一个 `SettingsView.vue`（`v-if` 切），`LogConsole` 只在 `system` 挂。
 - ⚠️ `LLM 配置`页分成**两页**（2026-11-27 第八版：**导航在左侧二级**，不是页内 tab）：
   **模型配置**（左 `LlmProviderList` / 右 `LlmEndpointCard` + `LlmModelList`）与**链路配置**（链路表 / 运行设置 / 提示词）。
   落地规则：`llmConfigured`（有接口 + 有模型 + 当前接口有 key）为假 ⇒ 模型配置，为真 ⇒ 链路配置；**每次进这页都按当时状态判一次**。
@@ -137,11 +138,15 @@ Vue3 工作台的全部前端：壳 + 面包屑、hash 路由、首页 `#/workbe
   的、**重新检测会整体重排** —— 只看目录名会让新事件继承老标题。细节见附录 F。
 
 **缓存与单飞**
-- ⚠ **前端取数要单飞**：`stores/workbench.js::loadProjects()`（`inflight` 去重）与
-  `composables/useJobs.js::load()`（在飞合并 + SSE 250ms 合帧）。视图注册 `onJobDone(fn)`**必须用返回的
-  退订函数在 `onUnmounted` 里退订** —— 不退订会随反复挂载攒出一串陈旧回调，任务结束时同时各打一整套
-  project-data 请求（1 秒 52 连发的放大源）。`loadProjectData` 的 `stale` 标记也别删：任务结束撞上在飞
-  请求时，旧响应会盖掉新数据。
+- **S5b 数据归属**：`stores/workbench.js::wb.summaries[pid]` 只有计数（clips / uncut / polished / exported），
+  不存 events / clips / polishMap 的原文；prepare / slices / polish 的 composable 各自读自己的 manifest；
+  `HomeClipsOverview` 的 clips + polishMap 是组件本地状态。`App.vue` 任务完成只刷项目列表 + 摘要，
+  不再全量 invalidate。
+- ⚠ **前端取数要单飞**：`stores/workbench.js::loadProjects()`（`inflight` 去重）、`loadProjectSummary()`
+  （按 pid 单飞）与 `composables/useJobs.js::load()`（在飞合并 + SSE 250ms 合帧）；`HomeClipsOverview`
+  的 `loadOverview()` 也是按 pid 单飞。视图注册 `onJobDone(fn)`**必须用返回的退订函数在 `onUnmounted` 里
+  退订** —— 不退订会随反复挂载攒出一串陈旧回调，任务结束时同时各打一整套 project-data 请求
+  （1 秒 52 连发的放大源）。摘要 / 总览的 `stale` 标记也别删：任务结束撞上在飞请求时，旧响应会盖掉新数据。
 - 首页「切片总览」（`HomeClipsOverview.vue`）：全部项目的切片混排成一份总排序，**按各片段最后一次改动从新
   到旧**（`clips[].mtime`）—— 刚剪完/刚精修过的浮到最前。点卡片 = 去精修页，没初始化就自动 `polish init`
   （`initPolish(pid, dir)` 传**绝对目录**）。排序细节见附录 F。一面墙 + 筛选 tag + 搜索（标题/字幕/弹幕）见

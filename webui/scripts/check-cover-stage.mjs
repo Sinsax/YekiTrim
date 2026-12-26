@@ -428,7 +428,7 @@ console.log('\n⑧ 换片段：设计器基线必须跟着换（不许把上一�
   const noEarlyRemount = (s) =>
     /function resetClipUiState\(\) \{[\s\S]{0,600}?\}/.test(s)
       && !/function resetClipUiState\(\) \{[\s\S]{0,600}?coverKey\.value\+\+/.test(s)
-  const polishView = await read('webui', 'src', 'views', 'PolishView.vue')
+  const polishView = await read('webui', 'src', 'stages', 'polish', 'usePolishWorkbench.js')
   check('设计器自己听 `props.dir` 换片段（换片段先清空 + 关写闸 + 重读）', dirWatcher(designer), true,
     '换成 `coverKey++` 重挂：重挂那一刻 `dir` 还没换过来 ⇒ 读到旧片段、写进新片段')
   check('写盘前必须核对基线片段（`loadedDir === props.dir`）', writeGate(designer), true,
@@ -446,7 +446,7 @@ console.log('\n⑧ 换片段：设计器基线必须跟着换（不许把上一�
     check(`[变异] ⑧ ${what} → 判据翻面`, dirWatcher(m) && writeGate(m) && recordsLoadedDir(m), false)
   }
   check('[变异] 父级又提前重挂设计器（`coverKey++` 回到 resetClipUiState）→ 判据翻面',
-    noEarlyRemount(polishView.replace('  selectRegion.value = \'\'', '  coverKey.value++\n  selectRegion.value = \'\'', 1)), false)
+    noEarlyRemount(polishView.replace("    pointEdit.value = false\n    selectRegion.value = ''", "    pointEdit.value = false\n    coverKey.value++\n    selectRegion.value = ''", 1)), false)
 }
 
 console.log(failed ? `\n${failed} 项失败` : '\n全部通过')

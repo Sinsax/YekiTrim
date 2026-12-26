@@ -1189,7 +1189,7 @@ extra_params = { seed = 42, thinking = { type = "enabled" }, response_format = {
 |---|---|---|
 | ① | 侧栏用户块 | 收起「退出登录」（本地模式没有会话可退） |
 | ② | 设置页标签条 | 过滤掉 `SETTINGS_SECTIONS` 里 `localHidden` 的子页（现在是 `account`） |
-| ③ | 路由守卫 | 把 `/settings/account` 挡回 `/settings/config`（**直接输网址也要挡**） |
+| ③ | 路由守卫 | 把 `/settings/account` 挡回 `/settings/llm`（**直接输网址也要挡**） |
 
 - **读失败当 `false`**（照旧显示那些入口）：别默认 true，一次请求抖动就会把入口藏掉。
   结果**缓存整个会话** —— 这个位在服务端进程生命周期内固定，而换服务端必然伴随重新加载页面。

@@ -69,7 +69,7 @@ const strokePxToAss = new Function('strokePx', 'fontPx', fnBody.replace(/^/gm, '
 // ---------------------------------------------------------------------------
 // ② 预览侧的绑定：`WebkitTextStrokeWidth: <strokePx> + 'px'`
 // ---------------------------------------------------------------------------
-const psrc = readFileSync(PREVIEW, 'utf8')
+const psrc = readFileSync(PREVIEW, 'utf8') + '\n' + ['PreviewStickerLayer.vue','PreviewTextLayer.vue','PreviewCaptionLayer.vue'].map((n) => readFileSync(join(ROOT, 'webui', 'src', 'components', 'polish', 'preview', n), 'utf8')).join('\n')
 ok(/WebkitTextStrokeWidth:\s*tx\.style\.strokePx\s*\+\s*'px'/.test(psrc),
   '预览必须把 `strokePx` **原样**绑到 `-webkit-text-stroke-width`（不加倍、不折半）')
 ok(/paint-order:\s*stroke\s+fill/.test(psrc),

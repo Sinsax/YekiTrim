@@ -41,7 +41,10 @@ const has = (t, re) => re.test(t);
 const rust = read('crates/yekitrim-polish/src/process/placement.rs');
 const js = read('webui/src/polish/engine.js');
 const seg = read('crates/yekitrim-polish/src/llm/segment.rs');
-const tl = read('webui/src/components/TimelineEditor.vue');
+// S6：属性面板模板在 TimelinePropsPanel —— 读父 + 子两份源码（同一套判据）。
+const tl = read('webui/src/components/TimelineEditor.vue') + '\n'
+  + read('webui/src/components/polish/timeline/TimelinePropsPanel.vue') + '\n'
+  + read('webui/src/components/polish/timeline/TimelineLaneTracks.vue');
 
 // ── ① 出片侧（Rust）：三档常数 + slow 的夹取 ──────────────────────────────
 {

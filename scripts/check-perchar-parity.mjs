@@ -174,7 +174,7 @@ function workRoot() {
 function minimalProject(perCharJson, srtPath) {
   return JSON.stringify(
     {
-      project_schema: 1,
+      project_schema: 2,
       assets: [
         {
           id: 'clip.mp4',

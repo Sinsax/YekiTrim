@@ -64,7 +64,10 @@ const ALLOWED = [
   //    它那份"字体卡片预览栈"的职责**整体搬到了 `MediaLibrary.vue`** ——
   //    所以这里换的是文件，不是新增豁免。2026-10-13 之前这条一直登记着一个
   //    **不存在的文件**（门禁报"清单腐坏"，而没人看它）。
-  { file: 'webui/src/components/MediaLibrary.vue', why: '素材库字体卡片预览栈：每支字体现场注册后的展示用（承接已删除的 FontLibrary.vue），不是出片字体选择' },
+  // S4/S5：MediaLibrary 拆成 stages/polish/AssetLibrary.vue（旧文件已删，白名单跟着搬）。
+  { file: 'webui/src/stages/polish/AssetLibrary.vue', why: '素材库字体卡片预览栈：每支字体现场注册后的展示用（承接已删除的 FontLibrary.vue），不是出片字体选择' },
+  // S6：PreviewStickerLayer.vue 从 PolishPreview.vue 搬出（.sticker-emoji 的 emoji 字体栈同源）。
+  { file: 'webui/src/components/polish/preview/PreviewStickerLayer.vue', why: '预览：贴纸 emoji 字体栈（.sticker-emoji，原 PolishPreview.vue 同一条）' },
   // ⚠️ `engine.js` 的 `dmFontFamily` 是 `templates/index.html:1411` 的**必需镜像**：
   //    前者量宽、后者绘制，**必须逐字同一个栈** —— 否则"量宽的字体 ≠ 画出来的字体"，
   //    症状是**弹幕没滚到边就消失**（宽度决定滚动/渐隐时长）。这不是"没收敛"，

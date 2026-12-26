@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-11-15",
+  "updated": "2026-12-25",
   "why": "WebUI 简化不允许静默丢入口：每个面向用户的能力登记一行，源码里用 data-cap 锚点标注；check-simplify.mjs 负责双向校验。只登记能力入口，不登记每个装饰按钮，避免维护爆炸。",
   "surfaces": {
     "home": {
@@ -9,22 +9,22 @@
       "floor": 7
     },
     "prepare": {
-      "route": "project-prepare",
+      "route": "stage-prepare",
       "first_screen_budget": 8,
       "floor": 7
     },
     "slices": {
-      "route": "project-slices",
+      "route": "stage-slices",
       "first_screen_budget": 8,
       "floor": 4
     },
     "polish": {
-      "route": "project-polish-clip",
+      "route": "stage-polish",
       "first_screen_budget": 10,
       "floor": 6
     },
     "settings": {
-      "route": "settings-config",
+      "route": "settings-llm",
       "first_screen_budget": 5,
       "floor": 5
     }
@@ -121,7 +121,7 @@
       "surface": "home",
       "label": "素材库（视频/贴纸/字体）",
       "files": [
-        "webui/src/components/MediaLibrary.vue"
+        "webui/src/stages/polish/AssetLibrary.vue"
       ],
       "anchor": "data-cap=\"home.media-library\"",
       "advancedOnly": false,
@@ -133,7 +133,7 @@
       "surface": "prepare",
       "label": "一键处理（识别+查找事件+剪出片段）",
       "files": [
-        "webui/src/views/PrepareView.vue"
+        "webui/src/stages/prepare/PrepareWorkbench.vue"
       ],
       "anchor": "data-cap=\"prepare.run-all\"",
       "advancedOnly": false,
@@ -145,7 +145,7 @@
       "surface": "prepare",
       "label": "分步处理（只识别/事件检测）",
       "files": [
-        "webui/src/views/PrepareView.vue"
+        "webui/src/stages/prepare/PrepareWorkbench.vue"
       ],
       "anchor": "data-cap=\"prepare.run-step\"",
       "advancedOnly": true,
@@ -157,19 +157,31 @@
       "surface": "prepare",
       "label": "ASR 模式",
       "files": [
-        "webui/src/views/PrepareView.vue"
+        "webui/src/stages/prepare/PrepareStageSettings.vue"
       ],
       "anchor": "data-cap=\"prepare.asr-mode\"",
-      "advancedOnly": true,
+      "advancedOnly": false,
+      "firstScreen": true
+    },
+    {
+      "id": "prepare.settings",
+      "phase": "P1",
+      "surface": "prepare",
+      "label": "预处理阶段设置（ASR 模式 / 转写参数 / 检测参数）",
+      "files": [
+        "webui/src/stages/prepare/PrepareStageSettings.vue"
+      ],
+      "anchor": "data-cap=\"prepare.settings\"",
+      "advancedOnly": false,
       "firstScreen": false
     },
     {
       "id": "prepare.materials",
       "phase": "P1",
       "surface": "prepare",
-      "label": "处理选项（ASR 模式/素材清单）",
+      "label": "处理选项（分步处理/素材清单）",
       "files": [
-        "webui/src/views/PrepareView.vue"
+        "webui/src/stages/prepare/PrepareWorkbench.vue"
       ],
       "anchor": "data-cap=\"prepare.materials\"",
       "advancedOnly": true,
@@ -181,7 +193,7 @@
       "surface": "prepare",
       "label": "阶段可选（识别/查找事件/剪出片段，默认前三）",
       "files": [
-        "webui/src/views/PrepareView.vue"
+        "webui/src/stages/prepare/PrepareWorkbench.vue"
       ],
       "anchor": "data-cap=\"prepare.stage-select\"",
       "advancedOnly": false,
@@ -193,7 +205,7 @@
       "surface": "prepare",
       "label": "字幕轨道查看/编辑",
       "files": [
-        "webui/src/views/PrepareView.vue"
+        "webui/src/stages/prepare/PrepareWorkbench.vue"
       ],
       "anchor": "data-cap=\"prepare.subtitle-track\"",
       "advancedOnly": false,
@@ -202,10 +214,10 @@
     {
       "id": "prepare.manual-slice",
       "phase": "P1",
-      "surface": "prepare",
+      "surface": "slices",
       "label": "手动切片（入点/出点/多段）",
       "files": [
-        "webui/src/views/PrepareView.vue"
+        "webui/src/stages/slices/ManualSlice.vue"
       ],
       "anchor": "data-cap=\"prepare.manual-slice\"",
       "advancedOnly": true,
@@ -217,7 +229,7 @@
       "surface": "prepare",
       "label": "重新处理",
       "files": [
-        "webui/src/views/PrepareView.vue"
+        "webui/src/stages/prepare/PrepareWorkbench.vue"
       ],
       "anchor": "data-cap=\"prepare.redetect\"",
       "advancedOnly": true,
@@ -229,7 +241,7 @@
       "surface": "slices",
       "label": "一键剪出全部片段",
       "files": [
-        "webui/src/views/ProjectSlicesView.vue"
+        "webui/src/stages/slices/SliceMain.vue"
       ],
       "anchor": "data-cap=\"slices.cut-all\"",
       "advancedOnly": false,
@@ -241,11 +253,23 @@
       "surface": "slices",
       "label": "去出片",
       "files": [
-        "webui/src/views/ProjectSlicesView.vue"
+        "webui/src/stages/slices/SliceMain.vue"
       ],
       "anchor": "data-cap=\"slices.go-polish\"",
       "advancedOnly": false,
       "firstScreen": true
+    },
+    {
+      "id": "slices.settings",
+      "phase": "P1",
+      "surface": "slices",
+      "label": "切片阶段设置（输出目录 / 覆盖已有文件）",
+      "files": [
+        "webui/src/stages/slices/SliceDock.vue"
+      ],
+      "anchor": "data-cap=\"slices.settings\"",
+      "advancedOnly": false,
+      "firstScreen": false
     },
     {
       "id": "slices.redetect",
@@ -253,7 +277,7 @@
       "surface": "slices",
       "label": "重新检测",
       "files": [
-        "webui/src/views/ProjectSlicesView.vue"
+        "webui/src/stages/slices/SliceMain.vue"
       ],
       "anchor": "data-cap=\"slices.redetect\"",
       "advancedOnly": true,
@@ -265,7 +289,7 @@
       "surface": "slices",
       "label": "添加片段",
       "files": [
-        "webui/src/views/ProjectSlicesView.vue"
+        "webui/src/stages/slices/SliceMain.vue"
       ],
       "anchor": "data-cap=\"slices.add-clip\"",
       "advancedOnly": true,
@@ -277,7 +301,7 @@
       "surface": "polish",
       "label": "智能剪辑",
       "files": [
-        "webui/src/views/PolishView.vue"
+        "webui/src/stages/polish/PolishLlmPreset.vue"
       ],
       "anchor": "data-cap=\"polish.llm\"",
       "advancedOnly": false,
@@ -289,7 +313,7 @@
       "surface": "polish",
       "label": "导出成片",
       "files": [
-        "webui/src/views/PolishView.vue"
+        "webui/src/stages/polish/PolishExportMode.vue"
       ],
       "anchor": "data-cap=\"polish.export\"",
       "advancedOnly": false,
@@ -301,7 +325,7 @@
       "surface": "polish",
       "label": "封面生成/设计器",
       "files": [
-        "webui/src/views/PolishView.vue"
+        "webui/src/stages/polish/PolishCoverMode.vue"
       ],
       "anchor": "data-cap=\"polish.cover\"",
       "advancedOnly": false,
@@ -313,7 +337,7 @@
       "surface": "polish",
       "label": "时间轴编辑器",
       "files": [
-        "webui/src/views/PolishView.vue"
+        "webui/src/stages/polish/EditorHost.vue"
       ],
       "anchor": "data-cap=\"polish.timeline\"",
       "advancedOnly": false,
@@ -325,7 +349,7 @@
       "surface": "polish",
       "label": "轨道设置（项目设置页签）",
       "files": [
-        "webui/src/views/PolishView.vue"
+        "webui/src/stages/polish/PolishStageSettings.vue"
       ],
       "anchor": "data-cap=\"polish.track-settings\"",
       "advancedOnly": false,
@@ -337,7 +361,7 @@
       "surface": "polish",
       "label": "画面尺寸页签",
       "files": [
-        "webui/src/views/PolishView.vue"
+        "webui/src/stages/polish/PolishStageSettings.vue"
       ],
       "anchor": "data-cap=\"polish.canvas\"",
       "advancedOnly": false,
@@ -349,7 +373,7 @@
       "surface": "polish",
       "label": "片头片尾页签",
       "files": [
-        "webui/src/views/PolishView.vue"
+        "webui/src/stages/polish/PolishStageSettings.vue"
       ],
       "anchor": "data-cap=\"polish.intro\"",
       "advancedOnly": false,
@@ -361,23 +385,11 @@
       "surface": "polish",
       "label": "产物条（成片/封面）",
       "files": [
-        "webui/src/views/PolishView.vue"
+        "webui/src/stages/polish/PolishExportMode.vue"
       ],
       "anchor": "data-cap=\"polish.artifact\"",
       "advancedOnly": false,
       "firstScreen": false
-    },
-    {
-      "id": "settings.config",
-      "phase": "P3",
-      "surface": "settings",
-      "label": "识别与检测配置",
-      "files": [
-        "webui/src/views/SettingsView.vue"
-      ],
-      "anchor": "data-cap=\"settings.config\"",
-      "advancedOnly": false,
-      "firstScreen": true
     },
     {
       "id": "settings.llm-quick",
@@ -465,6 +477,12 @@
     }
   ],
   "retired": [
+    {
+      "id": "settings.config",
+      "date": "2026-12-25",
+      "reason": "S5a：全局「处理」页拆到阶段设置 —— 转写/检测参数归预处理 dock（prepare.settings），cutting 归切片 dock（slices.settings）；全局设置只留程序级",
+      "replacedBy": "prepare.settings"
+    },
     {
       "id": "settings.llm-advanced",
       "date": "2026-11-26",

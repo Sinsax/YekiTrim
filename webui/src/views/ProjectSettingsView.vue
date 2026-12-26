@@ -24,9 +24,6 @@
       <div v-else class="muted small">读取项目信息…</div>
 
       <div class="row mt-12" style="gap:8px;flex-wrap:wrap">
-        <router-link class="mini-btn" :to="`/p/${pid}/prepare`">去识别</router-link>
-        <router-link class="mini-btn" :to="`/p/${pid}/slices`">去挑片段</router-link>
-        <router-link class="mini-btn" :to="`/p/${pid}/polish`">去出片</router-link>
         <router-link class="mini-btn" to="/workbench">回首页</router-link>
         <span class="flex-1"></span>
         <button

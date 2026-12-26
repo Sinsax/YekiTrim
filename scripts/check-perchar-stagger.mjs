@@ -118,7 +118,7 @@ function project(spec) {
   writeFileSync(
     p,
     JSON.stringify({
-      project_schema: 1,
+      project_schema: 2,
       assets: [
         { id: 'clip.mp4', kind: 'video', name: 'b', uri: 'clip.mp4', frame_count: null,
           timebase: { num: 30, den: 1 }, width: 1920, height: 1080, content_hash: null, tags: {} },

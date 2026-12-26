@@ -84,7 +84,7 @@ check('handler polish_emotion_get 存在', has(api, /pub\((?:super|crate)\) asyn
 
 // ── ⑤ 界面：时间轴真的把它画出来 ──────────────────────────────────────────
 {
-  const tl = read('webui/src/components/TimelineEditor.vue');
+  const tl = read('webui/src/components/TimelineEditor.vue') + '\n' + read('webui/src/components/polish/timeline/TimelineLaneTracks.vue');
   check('时间轴 import 了 fetchEmotion', has(tl, /fetchEmotion/));
   check('loadData 里**调了** fetchEmotion（不 import 不算接线）', has(tl, /await fetchEmotion\(/));
   check('有 emotionRaw 状态', has(tl, /emotionRaw\s*=\s*ref\(/));
@@ -122,7 +122,7 @@ check('handler polish_emotion_get 存在', has(api, /pub\((?:super|crate)\) asyn
 if (process.argv.includes('--self-test')) {
   const { strict: assert } = await import('node:assert');
   let self = 0;
-  const tl = read('webui/src/components/TimelineEditor.vue');
+  const tl = read('webui/src/components/TimelineEditor.vue') + '\n' + read('webui/src/components/polish/timeline/TimelineLaneTracks.vue');
   // ① 拿掉调用（只留 import）⇒ 判据必须红
   const noCall = tl.replace(/await fetchEmotion\(/, 'await fetchEmotionXX(');
   assert.notEqual(noCall, tl, '自证：变异必须命中');

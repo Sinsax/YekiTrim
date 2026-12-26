@@ -355,6 +355,22 @@
       "card": "webui/src/polish/AGENTS.md",
       "kind": "module",
       "verify": ["node webui/scripts/check-overlay.mjs"]
+    },
+    {
+      "id": "webui-workbench",
+      "title": "阶段工作台统一外壳（StageWorkbench / StageTabs / StageTaskBar）",
+      "dir": "webui/src/workbench",
+      "card": "webui/src/workbench/AGENTS.md",
+      "kind": "module",
+      "verify": ["npm --prefix webui run build"]
+    },
+    {
+      "id": "webui-stages",
+      "title": "阶段工作台页面（S1 预处理垂直切片）",
+      "dir": "webui/src/stages",
+      "card": "webui/src/stages/AGENTS.md",
+      "kind": "module",
+      "verify": ["npm --prefix webui run build"]
     }
   ]
 }

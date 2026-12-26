@@ -83,6 +83,31 @@
 // 运行：node webui/scripts/check-layout-invariants.mjs
 // 退出码非 0 = 有不变式被破坏。**每条都带"变异自证"**：改坏源码后判据必须翻面（否则它只是空转）。
 
+// ═══════════════════════════════════════════════════════════════════════════
+// S5 旧页判据迁移账（2026-12-25，S5c）：旧 views/{PolishView,PrepareView,ProjectSlicesView}.vue
+// 已在 S5 删除，判据不许只删不补。逐条去向：
+//   · ① RULES / ② CRITICAL_BINDINGS 的消费循环：S5 曾把循环一起删掉（数组还在、门禁空转）→ 已恢复，
+//     并给三个新 stage 页补了关键标识符绑定（解构出的名字也算定义）。
+//   · ⑥ 区域选框坐标系 / ⑪ 动图引擎代 / ⑫ 剪切文案 / ⑬ jobs 轮询 / ⑮ 屏蔽换算 / ㉓ 字幕搜索缩放 /
+//     ㉑ 项目列表排序 / ㉚ 总览搜索：锚点没变 → 原样恢复。
+//   · ⑦ 主画面位置两轴 → PolishStageSettings「画面尺寸」；⑧ lane 开关 → usePolishWorkbench 的
+//     lanesOn/toggleLane；⑨ 打开输出目录 → PolishExportMode；⑩ 键盘闸 → usePrepareWorkbench；
+//     ⑲ 换片段不重挂 → usePolishWorkbench 的 silent switch + resetClipUiState；
+//     ⑳/㉔/㉕/㉖/㉙ → stages/slices/ManualSlice 与 stages/prepare/PrepareWorkbench；
+//     ㉗ LLM → dock 的「LLM 预设」页签（PolishLlmPreset）；㊴ 字体注册 → usePolishWorkbench。
+//   · ⑰ 旧 `.right-col` / `.side-tabs` / `#tl-props-host` / 三组 lane-group 面板 / 任务栏塞进
+//     时间轴右上角 / 「右栏只有一块卡片」等布局判据：随旧 PolishView 整体删除，**已过时**——
+//     新壳是 StageWorkbench 的 rail/main/dock/taskbar 四槽 + dock 三页签（属性/阶段设置/LLM 预设）
+//     + 独立 StageTaskBar，旧 DOM 不再存在。等价新判据见 ⑰（dock 三页签 v-show、空 #polish-props-dock、
+//     EditorHost 显式 props-target、阶段设置三页签）。
+//   · ⑱ 旧「弹幕设置 .sw-toggle 自己就是开关」：新阶段设置改成 checkbox + emit toggle-lane（⑱ 已改写）。
+//   · ㉗ 旧「LLM 在右栏项目设置页签、排在渲染导出上面」：新 IA 把 LLM 独立成 dock 页签、导出是
+//     中区 mode 页签 → 位置判据改写为「dock 有 LLM 预设页签且阶段设置里没有」。
+//   · S5c 已补两个迁移缺口（原先注释为风险，现已接回并加判据）：
+//     ㉕ ManualSlice 新增 sliceBands 多段色带（全部段 + 同一套 segColor + 当前段高亮 + 点选换段）；
+//     ㉘ PolishRail「N 段」chip 的 title 补回 rangesHint（clipRow 带 ranges）。
+// ═══════════════════════════════════════════════════════════════════════════
+
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -110,6 +135,13 @@ const read = async (p) => {
   const parts = await Promise.all(names.map((n) => readFile(join(abs, n), 'utf8')))
   return parts.join('\n')
 }
+// S6：PolishPreview 的三层（贴纸 / 文字元素 / 字幕）搬进 components/polish/preview/*.vue ——
+// 判据按**父 + 三子层源码并集**读（正则与变异自证原样保留，只改读法）。
+const previewLayers = ['PreviewStickerLayer.vue', 'PreviewTextLayer.vue', 'PreviewCaptionLayer.vue']
+const readPreview = async () => [
+  await read('webui/src/components/' + 'PolishPreview.vue'),
+  ...(await Promise.all(previewLayers.map((n) => read('webui/src/components/polish/preview/' + n)))),
+].join('\n')
 const settings = await read('webui/src/views/SettingsView.vue')
 // L3 起的五块 IA：①② 两条判据钉在链路表格组件上（它才是"点开才编辑"的实现处）
 const llmLinkTable = await read('webui/src/components/llm/LlmLinkTable.vue')
@@ -117,19 +149,35 @@ const llmModelList = await read('webui/src/components/llm/LlmModelList.vue')
 const overview = await read('webui/src/components/HomeClipsOverview.vue')
 const workbench = await read('webui/src/views/WorkbenchView.vue')
 const modelList = await read('webui/src/components/ModelList.vue')
-const polishView = await read('webui/src/views/PolishView.vue')
 const utilsJs = await read('webui/src/utils.js')
 const coverDesigner = await read('webui/src/components/CoverDesigner.vue')
-const timelineEditor = await read('webui/src/components/TimelineEditor.vue')
-const prepareView = await read('webui/src/views/PrepareView.vue')
+// S6：属性面板整块搬进 TimelinePropsPanel（同源子组件）—— 判据读**父 + 子两份源码**的并集，
+// 正则与变异自证原样保留（只改读法，不删判据）。
+const timelineEditor = (await read('webui/src/components/TimelineEditor.vue')) + '\n'
+  + (await read('webui/src/components/polish/timeline/TimelinePropsPanel.vue'))
+  + '\n' + (await read('webui/src/components/polish/timeline/TimelineLaneTracks.vue'))
 const clipsSection = await read('webui/src/components/ProjectClipsSection.vue')
-const previewVue = await read('webui/src/components/PolishPreview.vue')
+const previewVue = await readPreview()
 const jobsStore = await read('webui/src/composables/useJobs.js')
 const jobsApiJs = await read('webui/src/api/jobs.js')
 const engineJs = await read('webui/src/polish/engine.js')
 const templateHtml = await read('crates/yekitrim-polish/templates/index.html')
 // ⚠️ 出片**真路径**（底座 Dhampir 工程由它转译出来）—— ⑱ 要钉它与预览/模板同口径。
 const translator = await read('tools/polish-to-dhampir.mjs')
+// S5：旧 views/{PolishView,PrepareView,ProjectSlicesView}.vue 已删 —— 新页源码从这里读。
+const polishWorkbench = await read('webui/src/stages/polish/PolishWorkbench.vue')
+const polishSettings = await read('webui/src/stages/polish/PolishStageSettings.vue')
+const polishWorkbenchJs = await read('webui/src/stages/polish/usePolishWorkbench.js')
+const polishRail = await read('webui/src/stages/polish/PolishRail.vue')
+const editorHost = await read('webui/src/stages/polish/EditorHost.vue')
+const polishExportMode = await read('webui/src/stages/polish/PolishExportMode.vue')
+const polishLlmPreset = await read('webui/src/stages/polish/PolishLlmPreset.vue')
+const prepareWorkbench = await read('webui/src/stages/prepare/PrepareWorkbench.vue')
+const prepareWorkbenchJs = await read('webui/src/stages/prepare/usePrepareWorkbench.js')
+const sliceWorkbench = await read('webui/src/stages/slices/SliceWorkbench.vue')
+const sliceMain = await read('webui/src/stages/slices/SliceMain.vue')
+const manualSlice = await read('webui/src/stages/slices/ManualSlice.vue')
+const assetLibrary = await read('webui/src/stages/polish/AssetLibrary.vue')
 
 /** 每条：label + 判据 + **怎么改坏它**（用于自证判据不是空转的）。 */
 const RULES = [
@@ -231,10 +279,13 @@ const CRITICAL_BINDINGS = [
   ['webui/src/components/ModelList.vue', modelList, ['canDownload']],
   // 识别页「处理流程」卡（2026-11-15 布局重构）：模板直接渲染这些标识符，
   // 漏一个 import 就是静默空白 —— statusClass 真的漏过（chip 渲染成无样式 span）。
-  ['webui/src/views/PrepareView.vue', prepareView, ['statusClass', 'stageRows', 'stageSel', 'jobLine']],
   // 文字动效那组控件（2026-10-13）。⚠️ **Vue 对模板里未定义的标识符不报错**，
   // 而是渲染成空白 —— 症状是"面板里少了一行，没有任何报错"。这里逐个钉住。
-  ['webui/src/views/PolishView.vue', polishView, ['swayDeg', 'swayMs', 'patchElements', 'rangeOrNull', 'numOrNull', 'pacing', 'pacingText', 'pacingTitle']]
+  // S5 新页：模板里直接渲染的关键标识符（Vue 对未定义变量不报错，渲染成空白）。
+  ['webui/src/stages/polish/PolishWorkbench.vue', polishWorkbench, ['dockTab', 'mode', 'MODE_TABS', 'clipEntry', 'pointLabel']],
+  ['webui/src/stages/prepare/PrepareWorkbench.vue', prepareWorkbench, ['stageRows', 'stageSel', 'busy', 'fmtSecs']],
+  ['webui/src/stages/slices/SliceWorkbench.vue', sliceWorkbench, ['scopeKeys', 'uncutEvents', 'selectedEvent']]
+
 ]
 
 console.log('\n① 布局不变式（每条都做变异自证）')
@@ -258,38 +309,27 @@ for (const r of RULES) {
 }
 
 console.log('\n② 模板标识符必须在 <script setup> 里定义过（Vue 对未定义变量不报错）')
+/** 定义判据（含 S5 新页的 `const { a, b } = useX()` 解构）。变异自证必须与它同源。 */
+function nameDefined(script, n) {
+  return new RegExp(`(const|let|function)\\s+${n}\\b`).test(script)
+    || new RegExp(`\\b${n}\\s*[:=]`).test(script)
+    || new RegExp(`import\\s*\\{[^}]*\\b${n}\\b[^}]*\\}`).test(script)
+    || new RegExp(`const\\s*\\{[^}]*\\b${n}\\b[^}]*\\}`).test(script)
+}
 for (const [file, src, names] of CRITICAL_BINDINGS) {
   const script = src.slice(src.indexOf('<script'))
   const tpl = src.slice(0, src.indexOf('<script'))
   for (const n of names) {
-    // ⚠️ **这里判的是"必须定义"，不是"必须被模板用到"**（2026-10-13 改）。
-    //
-    // 旧写法是 `usedInTpl && defined` —— 它把**两件事捆在一起**：
-    //   ① 用了未定义的 ⇒ 真漏洞（白屏、无报错）；
-    //   ② 定义了但没用 ⇒ 它也报红。
-    // 而用户 2026-10-13 明确要求**保留前端接线**（只删界面），
-    // 所以「定义了没用」是**预期之中**，不是缺陷。
-    // ⇒ 拆开：**只钉①**（定义必须存在），并且**只在模板真用到时**才把"用了就得有定义"当成硬条件 ——
-    //    那一条原本就是防白屏的，保留；只是不再把"没用到"当成失败。
     const usedInTpl = tpl.includes(n)
-    const defined =
-      new RegExp(`(const|let|function)\\s+${n}\\b`).test(script) ||
-      new RegExp(`\\b${n}\\s*[:=]`).test(script) ||
-      // ⚠️ **import 也算定义**（2026-11-15 加）：模板用的东西大多来自 import，
-      // 只认 const/function 会让判据把"漏了 import"这种**真事故**判成"没定义"而误报，
-      // 也会反过来放过"import 写了但名字拼错"的那一类。实测事故：statusClass
-      // 在模板里渲染任务状态 chip，import 被删掉后 chip 静默变成无样式 span。
-      new RegExp(`import\\s*\\{[^}]*\\b${n}\\b[^}]*\\}`).test(script)
-    // ① 定义必须存在（无论用没用到）；
+    const defined = nameDefined(script, n)
     check(`${file.split('/').pop()} · ${n}（必须定义过）`, defined, true)
-    // ② 模板真用到了 ⇒ 就更不能定义丢了（这条与上一条同真值，但它在报错文案里点名症状）。
     check(`${file.split('/').pop()} · ${n}（模板用到就必须定义）`, !usedInTpl || defined, true)
   }
-  // 变异自证：把定义改名，判据必须翻面
   const n = names[0]
-  const mutated = script.replace(new RegExp(`(const|function)\\s+${n}\\b`), '$1 ' + n + 'X')
-  const stillDefined = new RegExp(`(const|let|function)\\s+${n}\\b`).test(mutated)
-  check(`[变异] ${file.split('/').pop()} · ${n} 改掉定义 → 判据翻面`, stillDefined, false)
+  // 变异：const/function 声明与解构绑定都改掉名字 —— 用 nameDefined 复核（否则解构名永远打不红）。
+  // 把该名字的**全部** token 改掉（含 import 绑定 / 解构），再喂同一个 nameDefined 复核。
+  const mutated = script.replace(new RegExp(`\\b${n}\\b`, 'g'), n + 'X')
+  check(`[变异] ${file.split('/').pop()} · ${n} 改掉定义 → 判据翻面`, nameDefined(mutated, n), false)
 }
 
 // ── ⑥ 区域选框的坐标系：`layout` 是 **`sr`（主画面矩形）百分比**，编辑端必须做两次换算 ──
@@ -302,7 +342,7 @@ for (const [file, src, names] of CRITICAL_BINDINGS) {
 // ③**点选落点仍用舞台坐标** —— `[sticker] position` 是另一个键、另一套基准（盒子中心），
 // 所以 `pctAt` 里**不许**出现这两个换算（把两个换算合并就会把落点一起改错）。
 {
-  const preview = await read('webui/src/components/PolishPreview.vue')
+  const preview = await readPreview()
   const fnBody = (name) => {
     const i = preview.indexOf(`function ${name}(`)
     if (i < 0) return ''
@@ -327,585 +367,142 @@ for (const [file, src, names] of CRITICAL_BINDINGS) {
   check('[变异] ⑥ 摘掉换算后"存盘走换算"判据翻面', /stageToSrRect\(/.test(mutated), false)
 }
 
-// ── ⑦ 主画面位置 = **两轴各一条五档**（2026-10-05）：无效轴置灰 + 行内写明原因 ──
-// 用户口径：「横素材 竖画布的位置操作改为 xy 操作、带吸附的五段」。两件事必须一起在：
-//   ① 两轴各自一条滑杆（提交两轴键，不是合成一条 `position_pct`）；
-//   ② 贴满的那条轴（`free_* == 0`）**置灰 + 写明原因** —— 否则又是一次「拖了没反应」。
-// 置灰判据只许**读契约的 `free_x` / `free_y`**（Rust `resolve_stage` 算的余量）：界面自己按
-// `axis`/`scale` 再推一遍就是第二份公式，改一边必漂。
+// ── ⑦ 主画面位置 = **两轴各一条五档**（S5 改写：旧 PolishView → stages/polish/PolishStageSettings）──
+// 旧锚点（`patchStage({ [ax.key]: ... })` / `.right-col` 页签）随 PolishView 删除；
+// 等价新锚点 = 阶段设置「画面尺寸」页签里的 positionAxes / onAxis / showStageGeom。
 {
+  const s0 = polishSettings
   const twoAxes = (s) => s.includes('v-for="ax in positionAxes"')
     && s.includes('const positionAxes = computed')
     && s.includes('position_x_pct') && s.includes('position_y_pct')
-  const submitsBoth = (s) => s.includes('patchStage({ [ax.key]: Number($event.target.value) })')
-    && !s.includes('patchStage({ position_pct')
+  const submitsBoth = (s) => s.includes('@change="onAxis(ax.key, $event)"')
+    && s.includes('[key]: Number(e.target.value)')
+
   const readsFree = (s) => s.includes('st.free_x') && s.includes('st.free_y')
-  const disablesInert = (s) => s.includes(':disabled="stageBusy || !ready || ax.inert"')
+  const disablesInert = (s) => s.includes(':disabled="!ready || ax.inert"')
   const hintInline = (s) => s.includes('{{ ax.hint }}') && s.includes('已贴满，放大后才能平移')
-  const afterZoom = (s) => s.includes('!sameRatio.value || stageScaleNum.value !== 1')
-  check('⑦ 两轴各一条滑杆（positionAxes 渲染两轴键）', twoAxes(polishView), true)
-  check('⑦ 提交的是两轴键（不再写 position_pct）', submitsBoth(polishView), true)
-  check('⑦ 置灰判据读契约的 free_x / free_y（不自己推 axis/scale）', readsFree(polishView), true)
-  check('⑦ 无效轴置灰（`:disabled` 带上 ax.inert）', disablesInert(polishView), true)
-  check('⑦ 无效轴的**行内**原因在（不是只挂 title）', hintInline(polishView), true)
-  check('⑦ 放大后位置组要出现（同比工程也有裁切取景入口）', afterZoom(polishView), true)
+  const afterZoom = (s) => s.includes('positionAxes.value.some((a) => !a.inert) || stageScale.value !== 1')
+  check('⑦ 两轴各一条滑杆（positionAxes 渲染两轴键）', twoAxes(s0), true)
+  check('⑦ 提交的是两轴键（onAxis 按 ax.key 写回）', submitsBoth(s0), true)
+  check('⑦ 置灰判据读契约的 free_x / free_y（不自己推 axis/scale）', readsFree(s0), true)
+  check('⑦ 无效轴置灰（`:disabled` 带上 ax.inert）', disablesInert(s0), true)
+  check('⑦ 无效轴的**行内**原因在（不是只挂 title）', hintInline(s0), true)
+  check('⑦ 放大后位置组要出现（同比工程也有裁切取景入口）', afterZoom(s0), true)
   const MUT7 = [
-    ['摘掉无效轴置灰', (s) => s.replace(':disabled="stageBusy || !ready || ax.inert"', ':disabled="stageBusy || !ready"')],
-    ['摘掉行内原因（只留 title）', (s) => s.replace('<div v-if="ax.inert" class="small muted mb-4">{{ ax.hint }}</div>', '')],
-    ['置灰判据改成自己算（不读契约）', (s) => s.replace('st.free_x', 'false ? 0 : 0')],
-    ['退回「同比就整组隐藏」（放大后也没有入口）', (s) => s.replace('!sameRatio.value || stageScaleNum.value !== 1', '!sameRatio.value')],
+    ['摘掉无效轴置灰', (s) => s.replace(':disabled="!ready || ax.inert"', ':disabled="!ready"')],
+    ['摘掉行内原因（只留 title）', (s) => s.replace(/<p v-for="ax in positionAxes\.filter\(a => a\.inert\)"[^>]*>\{\{ ax\.hint \}\}<\/p>/, '')],
+    ['置灰判据改成自己算（不读契约）', (s) => s.replaceAll('st.free_x', 'false ? 0 : 0').replaceAll('st.free_y', 'false ? 0 : 0')],
+    ['退回「同比就整组隐藏」（放大后也没有入口）', (s) => s.replace('positionAxes.value.some((a) => !a.inert) || stageScale.value !== 1', 'positionAxes.value.some((a) => !a.inert)')],
     ['两轴合成回单条（位置操作退回一维）', (s) => s.replace('v-for="ax in positionAxes"', 'v-if="false"')],
   ]
   for (const [what, mutate] of MUT7) {
-    const m = mutate(polishView)
-    check(`[变异] ⑦ ${what} → 源码确实被改了`, m !== polishView, true)
+    const m = mutate(s0)
+    check('[变异] ⑦ ' + what + ' → 源码确实被改了', m !== s0, true)
     const ok = twoAxes(m) && submitsBoth(m) && readsFree(m) && disablesInert(m) && hintInline(m) && afterZoom(m)
-    check(`[变异] ⑦ ${what} → 判据翻面`, ok, false)
+    check('[变异] ⑦ ' + what + ' → 判据翻面', ok, false)
   }
 }
 
-// ── ⑧ 轨道眼睛：亮灭只读注入 + 开关落盘 `[stage.lanes]`（2026-10-06）──
+// ── ⑧ 轨道眼睛：亮灭只读注入 + 开关落盘 `[stage.lanes]`（S5 改写：旧 PolishView → usePolishWorkbench）──
 {
-  // 亮灭只读 Rust 注入的 `_lanes`（默认值只住 Rust `ProjectFile::lane_default` 一处）
   const readsInjected = (s) =>
     /function laneEnabled\(lane\) \{[\s\S]{0,120}?props\.lanesOn\[lane\][\s\S]{0,120}?typeof v === 'boolean' \? v : true/.test(s)
   const pageReadsLanes = (s) => s.includes('const lanesOn = computed(() => cfg.value?._lanes || {})')
   const writesLanes = (s) =>
     s.includes('patchStage({ lanes: { ...(stageCfg.value.lanes || {}), [lane]: !cur } })')
-  // 老的三键必须清干净（还在就是"两套开关并存"，用户改了没反应）
   const noPortraitKeys = (s) =>
     !s.includes('portrait_camera') && !s.includes('portrait_effects') && !s.includes('portrait_sfx')
   check('⑧ 眼睛的亮灭只读注入的 `_lanes`（不自己推默认）', readsInjected(timelineEditor), true)
-  check('⑧ 页面读 Rust 注入的 `_lanes`', pageReadsLanes(polishView), true)
-  check('⑧ 开关落盘走 `[stage.lanes]`（不是平铺键）', writesLanes(polishView), true)
-  check('⑧ 老的三键（portrait_*）清干净了', noPortraitKeys(polishView + timelineEditor), true)
-  const eyeOk = (m) => readsInjected(m) && pageReadsLanes(polishView) && writesLanes(polishView) && noPortraitKeys(polishView + m)
+  check('⑧ 页面读 Rust 注入的 `_lanes`（usePolishWorkbench）', pageReadsLanes(polishWorkbenchJs), true)
+  check('⑧ 开关落盘走 `[stage.lanes]`（不是平铺键）', writesLanes(polishWorkbenchJs), true)
+  check('⑧ 老的三键（portrait_*）清干净了', noPortraitKeys(polishWorkbenchJs + timelineEditor), true)
+  const eyeOk = (m) => readsInjected(m) && pageReadsLanes(polishWorkbenchJs) && writesLanes(polishWorkbenchJs) && noPortraitKeys(polishWorkbenchJs + m)
   const pageOk = (m) => readsInjected(timelineEditor) && pageReadsLanes(m) && writesLanes(m) && noPortraitKeys(m + timelineEditor)
-  const writeOk = (m) => readsInjected(timelineEditor) && pageReadsLanes(polishView) && writesLanes(m) && noPortraitKeys(polishView + timelineEditor)
+  const writeOk = (m) => readsInjected(timelineEditor) && pageReadsLanes(polishWorkbenchJs) && writesLanes(m) && noPortraitKeys(polishWorkbenchJs + timelineEditor)
   const MUT8 = [
     ['眼睛恒亮（不看注入）', timelineEditor, (s) => s.replace('props.lanesOn ? props.lanesOn[lane] : undefined', 'undefined'), eyeOk],
-    ['页面自己按 `stage.lanes` 推默认（不读注入）', polishView, (s) => s.replace('cfg.value?._lanes || {}', 'cfg.value?.stage?.lanes || {}'), pageOk],
-    ['开关写成平铺键（PUT 白名单里没有 ⇒ 静默存不进去）', polishView, (s) => s.replace('{ lanes: { ...(stageCfg.value.lanes || {}), [lane]: !cur } }', '{ [lane]: !cur }'), writeOk],
+    ['页面自己按 `stage.lanes` 推默认（不读注入）', polishWorkbenchJs, (s) => s.replace('cfg.value?._lanes || {}', 'cfg.value?.stage?.lanes || {}'), pageOk],
+    ['开关写成平铺键（PUT 白名单里没有 ⇒ 静默存不进去）', polishWorkbenchJs, (s) => s.replace('{ lanes: { ...(stageCfg.value.lanes || {}), [lane]: !cur } }', '{ [lane]: !cur }'), writeOk],
   ]
-  for (const [what, src, mutate, still] of MUT8) {
-    const m = mutate(src)
-    check(`[变异] ⑧ ${what} → 源码确实被改了`, m !== src, true)
-    check(`[变异] ⑧ ${what} → 判据翻面`, still(m), false)
+  for (const [what, src2, mutate, still] of MUT8) {
+    const m = mutate(src2)
+    check('[变异] ⑧ ' + what + ' → 源码确实被改了', m !== src2, true)
+    check('[变异] ⑧ ' + what + ' → 判据翻面', still(m), false)
   }
 }
 
-// ── ⑯ 每条**内容轨**一枚眼睛，结构轨（分段 / 屏蔽）没有（2026-10-06）──
-{
-  const LANE_KEYS = ['subtitles', 'camera', 'sticker', 'effects', 'sfx']
-  const laneDefs = (s) => {
-    const at = s.indexOf('const LANE_DEFS = [')
-    if (at < 0) return ''
-    // ⚠️ 块的注释里也有 `]`（`[stage.lanes]`）—— 不能用"第一个 `]`"当结尾，
-    // 否则截出来的块永远少一半，判据会**假红**（我第一版就是这么挂的）。
-    const end = s.indexOf('const lanes = LANE_DEFS', at)
-    return end < 0 ? s.slice(at) : s.slice(at, end)
-  }
-  const everyLaneHasEye = (s) => {
-    const b = laneDefs(s)
-    return !!b && LANE_KEYS.every((k) => b.includes("lane: '" + k + "'"))
-  }
-  const structLaneHasNoEye = (s) => {
-    const b = laneDefs(s)
-    return !!b && !/type: 'segments'[^\n]*lane:/.test(b)
-  }
-  check('⑯ 五条内容轨都挂了开关名（眼睛）', everyLaneHasEye(timelineEditor), true)
-  check('⑯ 结构轨（分段 / 屏蔽）没有眼睛', structLaneHasNoEye(timelineEditor), true)
-  const MUT16 = [
-    ['给结构轨也补一枚眼睛（假装有作用）', (s) => s.replace("type: 'segments', label: '分段 / 屏蔽'", "type: 'segments', label: '分段 / 屏蔽', lane: 'segments'")],
-    ['摘掉运镜轨的开关名（这条轨道没有眼睛了）', (s) => s.replace("label: '运镜', lane: 'camera',", "label: '运镜',")],
-  ]
-  for (const [what, mutate] of MUT16) {
-    const m = mutate(timelineEditor)
-    check(`[变异] ⑯ ${what} → 源码确实被改了`, m !== timelineEditor, true)
-    check(`[变异] ⑯ ${what} → 判据翻面`, everyLaneHasEye(m) && structLaneHasNoEye(m), false)
-  }
-}
 
-// ── ⑰ 轨道名可点 = 轨道设置；与块的属性面板互斥；右栏合并成一块（2026-10-06）──
+// ── ⑰ 精修右 dock：三页签 + 空属性 dock + 三页签阶段设置（S5 改写：旧 PolishView 右栏 → 新 dock）──
+// 旧锚点（`.right-col` / `.side-tabs` / `#tl-props-host` / openLane 三组面板）已随 PolishView 删除；
+// 新页把「属性 / 阶段设置 / LLM 预设」拆成 dock 三页签，属性面板走 #polish-props-dock 空容器。
 {
-  // ⚠️ 2026-10-14：元素轨拆成「文字 / 贴纸」两条之后，发出去的**不再是裸 `lane.type`**，
-  //    而是 `laneTypeOf(lane)`（它**也**返回 `lane.type` —— 两条都发 `'sticker'`）。
-  //    ⚠️ 为什么不能改成用界面 id（`laneKey`）：`PolishView` 的 `laneGroupEls`
-  //       按**轨道名**索引，用 `laneKey` 会让点「文字」轨去查不存在的
-  //       `laneGroupEls.text` ⇒ **点轨道名没反应**（静默）。
-  //    本判据钉的仍是"点轨道名会发 lane-open"，放宽到接受这两种写法。
-  const nameOpens = (s) =>
-    /@click\.stop="emit\('lane-open', lane(TypeOf\(lane\)|\.type)\)"/.test(s)
-  const itemYields = (s) => s.includes('<div v-if="!laneOpen" class="props-panel card"')
-  const lanePanel = (s) => s.includes('<div class="right-col">') && /lane-group-h/.test(s)
-  const hostEmpty = (s) => s.includes('<div id="tl-props-host"></div>')
-  // ⚠️ 2026-10-06 第四轮：轨道设置搬到右栏常驻后，**面板不再排在 Teleport 目标之前**（反了）。
-  //    这里改成钉正确的两件事：左栏那个挂载点**是空容器**、且**只有一个**（Teleport 目标唯一）。
-  const hostCount = (s) => (s.match(/<div id="tl-props-host"><\/div>/g) || []).length
-  const panelOk = (s) => lanePanel(s) && hostEmpty(s) && hostCount(s) === 1
-  const blockSelectClosesLane = (s) =>
-    /function selectBlock\(lane, block\) \{[\s\S]{0,300}?emit\('lane-open', ''\)/.test(s)
-  // ⚠️ 右栏结构（2026-10-06 第四轮用户口径，**改过两轮才对齐**）：
-  //   ①「轨道设置」面板**整块搬到右栏常驻**（以前住在左侧 `props-host`、点轨道名才出现）；
-  //   ② 一块带页签的卡片：「项目设置」/「画面尺寸」**同一位置**切换（= 用户说的
-  //      "画面尺寸退回原来的那个页面"）—— 页签另一半装着画面尺寸/缩放/主画面位置/背景；
-  //   ③ 输出（LLM 剪辑 / 渲染导出）在「项目设置」页签里，**不许删**；
-  //      任务栏 2026-10-18 搬到时间轴编辑器右上角（`#status` 槽），由 [jobBarInTimelineHead] 钉
-  //      （用户原话：「你把项目设置全删了我是没想到的」）。
-  //   ⚠️ 全在**同一个 grid 子节点** `.right-col` 里 —— `.edit-grid` 是两列（`1fr 300px`），
-  //   摊成多个子节点时后面的会充当"第三列"**掉到下一行占满整宽**（本轮真踩到，实测 1045px）。
-  const rightColWrapped = (s) =>
-    /<div class="right-col">/.test(s)
-    && /\.right-col\s*\{[^}]*display:\s*flex/.test(s)
-    && /\.right-col\s*\{[^}]*flex-direction:\s*column/.test(s)
-  /** 页签那一对按钮（`sideTab`）—— 两个都在，且 `sideTab` 有 ref。 */
-  const hasSideTabs = (s) =>
-    s.includes("sideTab === 'project'") && s.includes("sideTab === 'canvas'")
-    && /const sideTab = ref\(/.test(s)
-  /** 画面尺寸得**住在页签的另一半**里（不是自己独立一块卡片）。 */
-  const canvasInsideTab = (s) => {
-    // 锚在**页签那个** v-if 之后的 v-else（文件里别处也有 `<template v-else>`）
-    const i = s.indexOf("<template v-if=\"sideTab === 'project'\">")
-    if (i < 0) return false
-    const j = s.indexOf('<template v-else>', i)
-    if (j < 0) return false
-    const k = s.indexOf('</template>', j)
-    const body = s.slice(j, k)
-    return body.includes('orientationOptions') && body.includes('stageScaleNum') && body.includes('positionAxes')
+  const dockTabs = (s) => {
+    const at = s.indexOf('<div class="dock-tabs">')
+    if (at < 0) return []
+    const end = s.indexOf('</div>', at)
+    return [...s.slice(at, end).matchAll(/dockTab === '(\w+)'/g)].map((m) => m[1])
   }
-  /** 项目设置那一半必须还在（**LLM 剪辑 + 渲染导出**）。
-   *
-   *  ⚠️ **2026-10-18：任务栏搬走了**（用户要求移到时间轴编辑器右上角）⇒ 这里**不再**要求
-   *  `job-head` 在页签里，改由 [`jobBarInTimelineHead`] 钉它的**新位置**。
-   *  这一条的价值仍在：右栏那半块是「用户说'没想到'的那件事」，不许再删。 */
-  const projectInsideTab = (s) => {
-    const i = s.indexOf("<template v-if=\"sideTab === 'project'\">")
-    if (i < 0) return false
-    // 取到页签的 v-else 为止（不是第一个 </template>：项目那半里还有内层 template）
-    const j = s.indexOf('<template v-else>', i)
-    const body = j < 0 ? s.slice(i) : s.slice(i, j)
-    return body.includes('runLlmJob') && body.includes('openRenderModal')
-  }
-  /** **任务栏在时间轴编辑器右上角**（2026-10-18 用户要求从右栏搬来）。
-   *
-   *  三件同时成立才算：① 编辑器有 `status` 槽；② 页面把任务栏那个 `<template #status>` 传进去，
-   *  且 `job-head` **落在里面**；③ 槽位在 `.tl-head` 里（不是卡片外另起一行）。 */
-  const jobBarInTimelineHead = (view, editor) => {
-    if (!editor.includes('<slot name="status" />')) return false
-    if (!editor.includes('class="tl-head-status"')) return false
-    const i = view.indexOf('<template #status>')
-    if (i < 0) return false
-    const j = view.indexOf('</template>', i)
-    const body = view.slice(i, j)
-    if (!body.includes('job-head')) return false
-    // 右栏里**不许**再留一份（两份就会出现「同一个任务两处显示」）
-    const rc = view.indexOf('<div class="right-col">')
-    const tl = view.indexOf('        <!-- 时间轴编辑器')
-    const rightCol = rc >= 0 && tl > rc ? view.slice(rc, tl) : ''
-    return !rightCol.includes('job-head')
-  }
-  /** 轨道设置面板搬到右栏常驻：在 `.right-col` 里、且不再按 `openLane` 条件渲染。 */
-  /** 右栏那块区域里的卡片数（合并后应为 1）。 */
-  const rightCardCount = (s) => {
-    const rc = s.indexOf('<div class="right-col">')
-    const end = s.indexOf('        <!-- 时间轴编辑器')
-    if (rc < 0 || end < 0) return -1
-    return (s.slice(rc, end).match(/<div class="card">/g) || []).length
-  }
-  const lanePanelResident = (s) => {
-    const rc = s.indexOf('<div class="right-col">')
-    const lc = s.indexOf('lane-group-h', rc)
-    const hp = s.indexOf('<div id="tl-props-host">')
-    if (!(rc >= 0 && lc > rc && hp >= 0 && hp < rc)) return false
-    // 合并后轨道设置**不是一个独立面板**了：它住在「项目设置」页签里、且右栏只有**一块**卡片。
-    const cards = (s.slice(rc, s.indexOf('        <!-- 时间轴编辑器')).match(/<div class="card">/g) || []).length
-    return cards === 1 && s.indexOf('lane-group-h', rc) < s.indexOf('<template v-else>', rc)
-  }
-  // ⚠️ **一个面板装全部轨道**（用户 2026-10-06 口径："点哪个轨道都是同一个面板，这样好操作"）：
-  // 各段必须**同时**在面板里，`openLane` 只是"焦点"（高亮哪一段 + 往哪儿滚）。
-  // 判据钉三件事：① 没有 `v-if/v-else-if="openLane === '…'"` 的链（那就是"一轨一屏"回来了）；
-  // ② 段标题恰好是这几个；③ 点轨道名会滚到那一段。
-  // ⚠️ 2026-10-06 第二轮：「视觉特效」整块删掉（一个控件都没有）、音效组只留音量滑块 ⇒ 5 段。
-  // ⚠️ 2026-10-06 第三轮（用户：「轨道设置的仅信息展示的内容删除，例如：分段 / 屏蔽」+
-  //    「将框选区域的按钮显示在同一行内」+「删除音效的音量设置」）：
-  //    ①「分段 / 屏蔽」整组删（只有两个计数、零控件）②「音效」整组删（只有一条滑杆）
-  //    ③ 框选弹幕区域 / 框选人物 合成**一行**（原来分居「字幕/弹幕」与「运镜」两组）
-  //    ⇒ 段数 5 → **3**：字幕/弹幕 · 框选区域 · 贴纸。
-  //    注意「运镜」这个标题**不再作为分组标题存在**（它的唯一控件"框选人物"并进了框选组），
-  //    但点时间轴「运镜」轨道名仍要能滚到那块（ref 同时挂 camera 与 danmaku_area 两个键）。
-  // 第八轮（2026-10-06）：「贴纸」与「区域」合并成**一组**「区域设置」（用户：
-  // 「贴纸和区域合并，显示为区域设置」）⇒ 只剩两组，顺序 字幕/弹幕 · 区域设置。
-  const LANE_GROUPS = ['字幕 / 弹幕', '区域设置', '片头 / 片尾']
-  const panelBody = (s) => {
-    // 面板正文 = 「项目设置」页签那一半（合并后轨道设置内容就住在里面）
-    const i = s.indexOf("<template v-if=\"sideTab === 'project'\">")
-    const j = s.indexOf('<template v-else>', i)
-    return i < 0 || j < 0 ? '' : s.slice(i, j)
-  }
-  // ⚠️ 判据要**恰好相等**（顺序也钉住）：只要求"这几段都在"的话，"把删掉的那段装回来"这条
-  // 变异翻不了面（多一段不影响"都在"）—— 实测踩过。
-  const groupHeads = (s) => [...s.matchAll(/<div class="lane-group-h">([^<]+)<\/div>/g)].map((m) => m[1])
-  const allGroupsAtOnce = (s) =>
-    !s.includes('v-if="openLane ===') && !s.includes('v-else-if="openLane ===')
-      && JSON.stringify(groupHeads(s)) === JSON.stringify(LANE_GROUPS)
-  // **只留控件**：面板正文里不许有解释用的 `hint` 行、不许有那些"没用"的读数/说明
-  const onlyControls = (s) => {
-    const body = panelBody(s)
-    if (!body) return false
-    // ⚠️ 只看**轨道设置那一段**（到 `lane-sep` 分隔线为止）：`lane-sep` 之后是 LLM 剪辑 /
-    //    任务栏，那里的 `.hint`（"该片段正在…请稍候"）是正常状态提示，不是轨道解释文字。
-    // ⚠️ 只看**模板**：`<script setup>` 与 `<style>` 里这些词到处都有（注释、类名），
-    //    拿整份文件判会把判据变成"永远翻不了面的空转"。
-    const k = body.indexOf('lane-sep')
-    const lane = (k < 0 ? body : body.slice(0, k)).split('<script')[0]
-    return !lane.includes('class="hint') && !lane.includes('特效事件')
-      && !lane.includes('音效事件') && !lane.includes('逐条在事件的属性面板里改')
-      && !lane.includes('开关只影响渲染')
-  }
-  // ⚠️ **框选那两颗按钮必须同一行**（用户 2026-10-06：「将框选区域的按钮显示在同一行内」）：
-  // 区域设置里三颗按钮（弹幕位置 / 人物位置 / 自动）**在同一行**。
-  // ⚠️ 别用 `<div class="row">…</div>` 正则：非贪婪解遇到**内层** `</div>` 就截断了，
-  //    永远跨不过这组按钮（实测 rows 里一条都不含三颗）。改用"三颗之间不许出现换行容器"。
-  const selectBtnsOneRow = (s) => {
-    const marks = ["toggleSelect('danmaku_area')", "toggleSelect('liver')", 'toggleStickerMode']
-    const at = marks.map((m) => s.indexOf(m))
-    if (at.some((i) => i < 0)) return false
-    const lo = Math.min(...at)
-    const hi = Math.max(...at)
-    // 三颗之间只允许出现 button/span 这类行内元素，不许出现 div.row / div.col（那就是换了行/列）
-    return !/<div class="(row|col)[^"]*">/.test(s.slice(lo, hi))
-  }
-  // ⚠️ **纯信息组不许回来**：面板里不许再出现「分段 / 屏蔽」标题，也不许有只读计数行
-  const noInfoOnly = (s) => {
-    const heads = groupHeads(s)
-    return !heads.includes('分段 / 屏蔽') && !heads.includes('音效')
-  }
-  const focusScrolls = (s) =>
-    s.includes('laneGroupEls[lane]') && s.includes('scrollIntoView({ block: ' + "'nearest'" + ' })')
-      // ⚠️ 第八轮合并后「区域设置」同时挂 sticker / camera / danmaku_area 三个轨道名，
-      //    所以 on 的表达式是**三个** || 串起来的 —— 别再钉回两个。
-      && /:class="\{ on: openLane === 'sticker' \|\| openLane === 'camera' \|\| openLane === 'danmaku' \}"/.test(s)
-  check('⑰ 轨道名可点开设置', nameOpens(timelineEditor), true)
-  check('⑰ 块的属性面板在轨道设置打开时让位', itemYields(timelineEditor), true)
-  check('⑰ 页面渲染轨道设置面板，且 Teleport 目标唯一且是空容器', panelOk(polishView), true)
-  check('⑰ 选中时间轴上的块 ⇒ 收起轨道设置（两块面板不并存）', blockSelectClosesLane(timelineEditor), true)
-  check('⑰ 右栏包在同一个 grid 子节点里（否则后面的会掉到下一行占满整宽）', rightColWrapped(polishView), true)
-  check('⑰ 右栏有「项目设置 / 画面尺寸」两个页签', hasSideTabs(polishView), true)
-  check('⑰ 画面尺寸住在页签的另一半里（同一位置切换）', canvasInsideTab(polishView), true)
-  check('⑰ 项目设置那一半还在（LLM 剪辑 / 渲染导出）', projectInsideTab(polishView), true)
-  check('⑰ 任务栏在时间轴编辑器右上角（2026-10-18 搬家，右栏不许再留一份）',
-    jobBarInTimelineHead(polishView, timelineEditor), true)
-  check('⑰ 轨道设置面板搬到右栏常驻', lanePanelResident(polishView), true)
-  // ⚠️ **右栏只能有一块卡片**（用户 2026-10-06：「你分这么多区域，都把时间轴都挤走了」）：
-  //    上一版把右栏拆成 2~3 块独立卡片，堆到 237 行，时间轴被挤出首屏。
-  //    这条只钉"块数"，真实高度由 CDP 探针量（`.workbuddy/probe-layout-height.mjs`）。
-  check('⑰ 右栏只有一块卡片（块数多了会把时间轴挤走）', rightCardCount(polishView), 1)
-  check('⑰ 那块卡片里没有「项目设置页 →」跳转链接（用户说不需要）',
-    /项目设置页\s*→[\s\S]{0,20}?<\/router-link>/.test(polishView), false)
-  // ⚠️ 第六轮（用户 2026-10-06：「三个区域放在同一行」「把贴纸放在上面」「任务改成折叠的模式，
-  //    默认折叠，只显示当前是什么任务，展开显示详情，展开时不要挤占下方控件，是浮在上层的」）
-  // ⚠️ 第七轮纠偏：第六轮我读成"三组并排成三列"是**误读**，用户说「整体还是以行来排版」。
-  //    所以这里反过来钉：**不许**再有 `.lane-cols` 那套并列，三组必须是行排版（上下堆叠）。
-  check('⑰ 三组是**行排版**（没有并排的列容器）', /class="lane-cols"/.test(polishView), false)
-  // ⚠️ 2026-10-09 由 2 → 3：加了「片头 / 片尾」（用户：「片头片尾在项目设置内可以选择是否开启，
-  //    然后可以选择素材库内的视频内容」）。它是**有控件的真组**（开关 + 素材下拉 + 入出点），
-  //    不是当年删掉的那种纯信息组 —— 所以 `noInfoOnly` 那条判据照样成立，别把它一起改松。
-  check('⑰ 三组上下堆叠（字幕/弹幕 · 区域设置 · 片头/片尾）', (polishView.match(/<div class="lane-group"/g) || []).length, 3)
-  // 用户给的行序：**贴纸来源行在按钮行上面**。
-  // ⚠️ 别用 `indexOf('ss-options')` —— CSS 在 `<style>` 里也写了这个名字，会比模板更早命中。
-  //    锚在**模板里的**那一处（`<div class="ss-options">`）上。
-  check('⑰ 区域设置里：贴纸来源行在按钮行上面',
-    polishView.indexOf('<div class="ss-options">') < polishView.indexOf('> 弹幕位置'), true)
-  check('⑰ 区域设置里三颗按钮：弹幕位置 / 人物位置 / 自动（同一个 .row）',
-    selectBtnsOneRow(polishView), true)
-  check('⑰ 组名恰好是 字幕/弹幕 · 区域设置 · 片头/片尾',
-    (polishView.match(/<div class="lane-group-h">([^<]+)<\/div>/g) || []).map((m) => m.replace(/<[^>]+>/g, '')).join('|'),
-    '字幕 / 弹幕|区域设置|片头 / 片尾')
-  // ---- 2026-10 用户追加两条：字幕样式两列 + 片头片尾独立页签 ----
-  // ⚠️ 片头/片尾**搬进了自己的页签**（用户：「片头片尾放在一个单独的页面」），
-  //    但它仍然是三组之一（下面那条 `lane-group` 计数与组名判据照旧成立）。
-  // ⚠️ 提取值要用**捕获组**：早先写成整体 replace 会得到 `"|"|"`（正则把引号也吃了）。
-  check('⑰ 三个页签：项目设置 / 画面尺寸 / 片头片尾',
-    [...polishView.matchAll(/@click="sideTab = '(\w+)'"/g)].map((m) => m[1]).join('|'),
-    'project|canvas|intro')
-  // 片头片尾的**内容**必须在 `sideTab === 'intro'` 那个 `v-else-if` 分支里，
-  // 也就是：分支标记之后、下一个分支（`v-else` 的画面尺寸）之前，能找到 io-row。
-  const introAt = polishView.indexOf("v-else-if=\"sideTab === 'intro'\"")
-  const canvasAt = polishView.indexOf('<template v-else>', introAt)
-  check('⑰ 片头片尾块落在 intro 分支内（不在 project 分支里）',
-    introAt > 0 && canvasAt > introAt && polishView.slice(introAt, canvasAt).includes('io-row'), true)
-  // 字幕四项必须是**两列两行**（用户：「改为两行的排版」）：两个 `.ss-row-2` 容器、
-  // 每个里正好两条 `.ss-row`。⚠️ 判据走**模板**：CSS 里也写了 `.ss-row-2`，只数全文件会数重。
-  // ⚠️ 右端锚点**换过一次**（2026-10-12 跟随用户的按钮改名）：
-  //    原锚是 `恢复默认`，而用户把按钮改成了「重置位置 / 重置大小」、那句文案整句消失 ⇒
-  //    `indexOf` 返回 **-1** ⇒ `slice(i, -1)` 把整段**切到最后**（不是空！），
-  //    于是这里数到的 `.ss-row` 是**整个文件**的、永远凑不出 4 条 —— 判据翻红，
-  //    而红的原因是锚点烂了，不是排版坏了。**锚点必须指一个真的存在的字面量**。
-  //    ⚠️ **锚点又烂了一次**（2026-10-13）：上一任锚点是
-  //    「位置→默认 / 大小→默认」那两颗按钮」那句注释 —— 而这次把那段注释整块重写了，
-  //    又是 `indexOf` → -1 → `slice(i, -1)` 把整段切到最后。
-  //    ⇒ **锚点不该选“可能被重写的说明文字”**，选**紧跟在 `.ss-grid` 后面的另一个小节标题**（它本身就是隔断符）。
-  // ⚠️ 锚点又换了一次（2026-11-14）：『显示弹幕』并进『弹幕设置』、后者自己变成开关（`.sw-toggle`），
-  //    `<span class="small muted flex-none">弹幕设置</span>` 不再存在 ⇒ 旧锚点会让 ssTpl 切到 -1 之后（整段）。
-  //    现在锚在**那枚开关自己的闭合标签**上：`>弹幕设置</label>`。
-  const ssEnd = polishView.indexOf('>弹幕设置</label>')
-  const ssTpl = polishView.slice(polishView.indexOf('<div class="ss-grid"'), ssEnd)
-  check('⑰ 字幕样式块的右端锚点仍然存在（锚点烂了会让下面那条判空转/恒红）',
-    ssEnd > polishView.indexOf('<div class="ss-grid"'), true)
-  // 2026-11-14 口径：**第 1 行 = 字幕颜色 + 描边颜色 + 白边（3 格，`.cols-3`）**、第 2 行 = 两个数值。
-  check('⑰ 字幕样式 = 两行（第 1 行两色 + 白边三格、第 2 行两个数值）',
-    (ssTpl.match(/<div class="ss-row-2/g) || []).length === 2
-    && /<div class="ss-row-2 cols-3">/.test(ssTpl)
-    && (ssTpl.match(/<div class="ss-row"/g) || []).length === 4, true)
-  // ⚠️⚠️ 这一条是**两次翻车换来的**，别改松：
-  //   ① 只写 `.ss-num { flex:1 1 auto }` 没用 —— `.rv-input`（同特异性、写在文件**后面**）
-  //      带着 `flex:0 0 auto; width:6ch`，源码顺序在后者胜 ⇒ 数字框被钉在 ~32px，
-  //      `400` 显示不全（用户："两列的排版有问题"）。
-  //   ② 同理 `.ss-row-2 .ss-lbl { width:44px }` 会被后面那条 `.ss-lbl { width:62px }` 盖掉
-  //      （实测 `numBoxW:[266,266]` —— 数字框吞掉整行）。
-  //   所以**两者都必须用子选择器加深特异性**，这条判据同时钉住这两处。
-  check('⑰ 两列态的 `.ss-num` 用子选择器压过 `.rv-input`（只写 .ss-num 会被宽度规则盖掉）',
-    /\.ss-row-2 > \.ss-row > \.ss-num \{[^}]*flex:1 1 auto[^}]*min-width:0/.test(polishView), true)
-  check('⑰ 两列态的 `.ss-lbl` 用子选择器压过基础规则的 62px',
-    /\.ss-row-2 > \.ss-row > \.ss-lbl \{ width:44px; \}/.test(polishView), true)
-  // ⚠️ 角标在两列里放不下（文字 44px + 角标 24px + 间距 > 44px 列宽）⇒ 已删，改由 title 承载。
-  check('⑰ 两列里不再挂「近似」角标（放不下会被裁掉一半）',
-    /<span class="ss-lbl">描边宽度<\/span>/.test(polishView), true)
-  // 页签必须在**最上面**、且那个大标题已删。
-  check('⑰ 三个页签独占最上面一行（`.side-tabs` 在 ss-grid 之前）',
-    polishView.indexOf('<div class="side-tabs">') < polishView.indexOf('<div class="ss-grid"'), true)
-  check('⑰ 右栏那个「项目设置」大标题已删（页签名已自明）',
-    /<h2 class="m-0 card-h2"><Icon name="sliders"/.test(polishView), false)
-  // ---- 「重置位置 / 重置大小」必须在「字幕字体」那一行（用户口径：紧挨着它们管的控件）----
-  // ⚠️ 2026-10 用户改口：「位置→默认 / 大小→默认 改成 重置位置，重置大小」——**文案与参照物都变了**：
-  //    在「字幕字体」那一行（`.ss-font-row`）里的，现在是**「字幕字体」标签 + 两颗重置按钮**，
-  //    而它们管的控件（字幕位置 / 字幕大小）紧跟在下面 —— 这才是"按钮贴着它复位的东西"。
-  // ⚠️ 判据要求**两件事同时成立**：① 两颗按钮都落在 `.ss-font-row` 这个容器里；
-  //    ② 全页各只出现一次（防止"新位置加了、老位置忘了删"—— 那会渲染出两组一模一样的按钮）。
-  //    ⚠️⚠️ **红线在 2026-10-12 搬了位置**：上一版要求"两颗按钮落在 `.ss-font-row` 里"，
-  //    但用户的口径是「重置位置 / 重置大小」——**按钮要贴着它复位的东西**，
-  //    而它们复位的是「字幕位置」滑杆与「字幕大小」数字框（在 `.ss-grid` 里）
-  //    ⇒ 按钮搬到了 `.ss-grid` **之后**。旧判据留着的结果是：
-  //    代码按用户口径搬好了，判据却要求它搬回去 —— 那正是"判据在测另一个东西"。
-  //    现在钉"按钮紧跟在 `.ss-grid` 之后、且在 `.ss-font-row` **之前**（字体行不再有按钮）"。
-  // ⚠⚠ **口径已经反过来了**（2026-10-13，用户：「重置大小这两个按钮…放在 **字幕字体**的后方
-  // 也就是**同一行**，将重置改为**符号**，精简一点」）。
-  //
-  // 历史：曾经叫「位置→默认 / 大小→默认」→ 2026-10-12 改名「重置位置/重置大小」并搬到 `.ss-grid` 之后
-  // → 2026-10-13 又搬回字体行、只留符号。⇒ 以**当前**口径为准。
-  //
-  // ⚠️ 判据盯三件事（都是这次真改的）：
-  //   ① 两颗按钮**在 `.ss-font-row` 里**（与「字幕字体」同一行）；
-  //   ② **不再**单独占一个 `.ss-row-2`（否则就是两行、又回到旧样子）；
-  //   ③ 文案是符号（↺/⟳）而非「重置位置/重置大小」。
-  const resetPlacementOk = (src) => {
-    const grid = src.indexOf('<div class="ss-grid"');
-    const btn = src.indexOf('@click="restoreSubtitlePos"');
-    if (grid < 0 || btn < 0) return false;
-    const holder = src.lastIndexOf('<div', btn);
-    const fontRow = src.indexOf('<div class="row ss-font-row">');
-    if (fontRow < 0 || holder !== fontRow) return false;
-    // ② 按钮卡在 `.ss-grid` 与 `.ss-font-row` **之间的独立块**里 ⇒ 旧样子，算错。
-    if (btn > grid && btn < fontRow) return false
-    return true
-  }
-  check('⑰ 两颗重置按钮在「字幕字体」那一行里（同一行）',
-    resetPlacementOk(polishView), true);
-  {
-    // 变异：把按钮搬回 `.ss-grid` 之后的独立行 ⇒ 必须翻面。
-    const bad = polishView.replace(
-      '<div class="row ss-font-row">',
-      '<div class="ss-row-2"><button @click="restoreSubtitlePos">↺</button></div>\n    <div class="row ss-font-row">',
-    );
-    check('⑰ [变异] 把重置按钮搬回独立行 → 判据翻面', resetPlacementOk(bad), false);
-  }
-  {
-    // ③ 文案必须是符号：两颗按钮的可见文本里**不许**出现「重置位置」/「重置大小」。
-    const tplOnly = polishView.slice(0, polishView.indexOf('<script'))
-    check('⑰ 两颗按钮的可见文案是符号（不再是「重置位置/重置大小」）',
-      !/>\s*重置位置\s*</.test(tplOnly) && !/>\s*重置大小\s*</.test(tplOnly), true);
-    // 两枚符号必须**能区分**（不能两个一模一样）。
-    check('⑰ 两颗按钮的符号不一样（能区分位置与大小）',
-      /\u21ba/.test(tplOnly) && /\u27f3/.test(tplOnly), true);
-  }
-  check('⑰ 两颗重置按钮全页各只出现一次（新位置加了、老位置别再留一份）',
-    // ⚠️ 判**模板**（`<script>` 之前）：`<script setup>` 里本来就有这两条函数定义，
-    //    拿整份文件数会恒等于 2 —— 判据变成永远红的空转。只数模板里的绑定。
-    (polishView.slice(0, polishView.indexOf('<script')).match(/@click="restoreSubtitlePos"/g) || []).length === 1
-    && (polishView.slice(0, polishView.indexOf('<script')).match(/@click="restoreSubtitleSize"/g) || []).length === 1, true)
-  // ⚠️ 旧文案「位置→默认 / 大小→默认」**不许再出现在模板里**（用户点名要改的文案）：
-  //    留着就等于"改了代码没改界面"。只在注释里提旧名可以，行内文案不许有。
-  //
-  // ⚠️⚠️ **必须先把 HTML 注释剥掉再判**（2026-10-12 修）：这条判据原先拿整段模板正则，
-  //    而上一次改动**在注释里解释了"为什么改名"**（正当地引用了旧文案）⇒ 判据翻红，
-  //    红的原因是注释、不是界面 —— 那正是「判据在测另一个东西」。
-  //    剥注释的义务在判据这边（注释里引用旧文案是**该做的**）。
-  const tplOnly = polishView.slice(0, polishView.indexOf('<script')).replace(/<!--[\s\S]*?-->/g, '')
-  check('⑰ 旧文案「位置→默认 / 大小→默认」已从模板里清掉',
-    /(位置|大小)→默认/.test(tplOnly), false)
-  // ⚠️ 同理，「背景音乐」那一栏**整组已删**（用户 2026-10：「将项目设置的这一栏删除，
-  //    暂且用不到 bgm」）—— 只删**入口**，Rust 侧 `[bgm]` 与 `render/bgm.rs` 一个字都没动。
-  //    模板里再出现 `onBgm*` / `bgm.` 就是那一栏被捡回来了。
-  //    ⚠️ 同样**剥注释**（删掉的那段在注释里被逐条点名，不剥就一直红）。
-  check('⑰ 「背景音乐」分组已整组删除（模板里没有 BGM 控件与处理器）',
-    /onBgm|bgm\./.test(tplOnly), false)
-  // ⚠️ 「显示弹幕」与**「弹幕设置」标题同一行**（2026-10 用户口径：「显示弹幕放在 *弹幕设置*
-  //    同一行的后面」）。判据钉三件事：
-  //      ① 标题在勾选框之前、勾选框在**弹幕字体下拉之前**（它跟标题同行，不再跟下拉同行）；
-  //      ② 标题与勾选框之间**不许夹换行容器**（夹了就是掉到下一行、又变回独立一行）；
-  //      ③ 勾选框真的还在（`toggleLane('danmaku')` 是本仓唯一的那枚显示开关）。
-  // ⚠️ 锚点纪律（两次踩过）：`@change="onDanmakuFontChange"` 在 `<script>` 里也有定义 ⇒ 必须用
-  //    剥过注释、且截到 `<script>` 之前的 `tplOnly`；`>显示弹幕<` 那种带尖括号的锚会因为
-  //    "那一行是纯文本、前后是换行"而返回 -1 ⇒ 一律用**裸文案 + 唯一绑定字符串**做锚。
-  // ⚠️ **2026-11-14 口径再变**（用户：「显示弹幕并入弹幕设置，用之前主播名那种开关方式」）：
-  //    不再有独立的「显示弹幕」勾选框 —— **「弹幕设置」四个字本身就是开关**（`.sw-toggle`，
-  //    点一下显示/隐藏，亮=显示、灰=不显示）。判据改成钉「开关长在标题自己身上」：
-  //      ① 标题的前一个 `<label` 必须带 `sw-toggle`（否则就是退回普通文字/独立勾选框）；
-  //      ② 那个 label 上必须挂 `toggleLane('danmaku')`（本仓唯一的那枚显示开关）；
-  //      ③ 弹幕字体下拉仍在它后面。
-  const dmToggleBesideHead = (s) => {
-    const head = s.indexOf('>弹幕设置</label>')
-    const font = s.indexOf('@change="onDanmakuFontChange"')
-    if (head < 0 || font < 0) return false
-    const open = s.lastIndexOf('<label', head)
-    if (open < 0) return false
-    const tag = s.slice(open, head)
-    return /class="sw-toggle/.test(tag)
-      && /@click\.prevent="toggleLane\('danmaku'\)"/.test(tag)
-      && font > head
-  }
-  const dmToggleBesideHead_OLD = (s) => {
-    const head = s.indexOf('弹幕设置')
-    const lbl = s.indexOf('显示弹幕')
-    const bind = s.indexOf("toggleLane('danmaku')")
-    const font = s.indexOf('@change="onDanmakuFontChange"')
-    if (head < 0 || lbl < 0 || bind < 0 || font < 0) return false
-    // ⚠️ **块级容器的判据不能只认 `row|col`**（2026-10-13 修的腐烂锚点）：
-    //    原来的写法是 `/<div class="(row|col)[^"]*">/`，只认这两种 class。
-    //    而"标题被换成块级容器"的**通用形态**是**任何** `<div …>`／`<p …>`／`<section …>`
-    //    —— `.small`/`.muted` 这类 class **不带 `display`**（`app.css:111-112` 只写 color/font-size）
-    //    ⇒ 一个 `<div class="small muted">` **本来就是块级**，足以把勾选框挤到下一行。
-    //    症状就是：**变异体真的破坏了布局，而判据不翻面** ⇒ 变异台报"❌ 没打红"，
-    //    于是这条不变式**静默失效**（锚点腐烂），比"报错"难发现得多。
-    //
-    //    ⚠️⚠️ **必须往前看**：标题**自己**那个开标签在 `head` **之前**
-    //    （`indexOf('弹幕设置')` 落在标签**内容**上），所以切片从 `head` 开始只会看到
-    //    **闭合**标签 `</div>` —— 第一版就是这么写的，正则恒不命中、判据照旧不翻面。
-    //    正确的窗口是"标题开标签之前一小段 + 标题与勾选框之间"。
-    //    留 40 字符足以覆盖 `<div class="small muted">` 这量级的开标签。
-    const from = Math.max(0, head - 40)
-    const window = s.slice(from, lbl)
-    const blockish = /<(div|p|section|ul|ol|h[1-6]|tr|li)\b[^>]*>/.test(window)
-    return head < lbl && lbl < font && bind <= lbl + 20 && !blockish
-  }
-  check('⑰ 「弹幕设置」自己就是显示开关（.sw-toggle + toggleLane），字体下拉在它后面',
-    dmToggleBesideHead(tplOnly), true)
-  {
-    // 变异：把这枚开关的点击绑定摘掉（退回"只剩文字"）⇒ 判据必须翻面。
-    const bad = tplOnly.replace('@click.prevent="toggleLane(\'danmaku\')"', '')
-    check('⑰ [变异] 把「弹幕设置」退回普通文字 → 判据翻面', dmToggleBesideHead(bad), false)
-  }
-  check('⑰ 字体行有 `min-width:0`（否则中文标签 + 两颗按钮会横向溢出）',
-    /\.ss-font-row \{ display:flex; align-items:center; gap:6px; min-width:0/.test(polishView), true)
-  check('⑰ 任务栏默认折叠（jobOpen 初值 false）', /const jobOpen = ref\(false\)/.test(polishView), true)
-  check('⑰ 任务详情是**浮层**（不挤占下方控件）',
-    /\.job-wrap \{ position:relative; \}/.test(polishView)
-    && /\.job-wrap > \.row, \.job-wrap > \.job-log \{ position:absolute; top:100%/.test(polishView), true)
-  check('⑰ ⚠️ 别把 absolute 写到 .job-wrap 上（整条任务栏会逃出卡片）',
-    /\.job-wrap \{[^}]*position:absolute/.test(polishView), false)
-  check('⑰ 三段设置**同时**在一个面板里（不是一轨一屏）', allGroupsAtOnce(polishView), true)
-  check('⑰ 面板里**只留控件**（没有 hint 行 / 计数标题）', onlyControls(polishView), true)
-  check('⑰ 面板里没有纯信息组（分段/屏蔽、音效都已删）', noInfoOnly(polishView), true)
-  check('⑰ 点轨道名 = 焦点高亮 + 滚到那一段', focusScrolls(polishView), true)
+  check('⑰ dock 三页签：属性 / 阶段设置 / LLM 预设', dockTabs(polishWorkbench), ['props', 'settings', 'llm'])
+  check('⑰ dock 三个 pane 用 v-show（属性 dock 必须留在 document 里）',
+    /v-show="dockTab === 'props'"/.test(polishWorkbench)
+      && /v-show="dockTab === 'settings'"/.test(polishWorkbench)
+      && /v-show="dockTab === 'llm'"/.test(polishWorkbench)
+      && !polishWorkbench.includes('v-if="dockTab ==='), true)
+  const emptyDock = (s) => /<div id="polish-props-dock" class="props-dock-host"><\/div>/.test(s)
+  check('⑰ #polish-props-dock 是空容器（Teleport 目标）', emptyDock(polishWorkbench), true)
+  check('⑰ EditorHost 显式 props-target=#polish-props-dock', /props-target="#polish-props-dock"/.test(editorHost), true)
+  check('⑰ TimelineEditor 保留 propsTarget 默认 + 挂载后才设 Teleport 目标',
+    /propsTarget: \{ type: String, default: '#tl-props-host' \}/.test(timelineEditor)
+      && /const teleportTo = ref\(''\)/.test(timelineEditor)
+      && /onMounted\(\(\) => \{[\s\S]{0,200}?document\.querySelector\(target\)/.test(timelineEditor)
+      && /teleportTo\.value = target/.test(timelineEditor), true)
+  const stageTabs = (s) => [...s.matchAll(/@click="tab = '(\w+)'"/g)].map((m) => m[1])
+  check('⑰ 阶段设置三页签：项目设置 / 画面尺寸 / 片头片尾', stageTabs(polishSettings), ['project', 'canvas', 'intro'])
+  check('⑰ 阶段设置三个 pane 用 v-show（不卸载）',
+    /v-show="tab === 'project'"/.test(polishSettings) && /v-show="tab === 'canvas'"/.test(polishSettings)
+      && /v-show="tab === 'intro'"/.test(polishSettings), true)
+  check('⑰ 阶段设置仍有 字幕样式 / 弹幕 / 贴纸来源 / 区域框选 / 片头片尾',
+    ['字幕字体', '弹幕偏移', '贴纸来源', '弹幕位置', '人物位置', '片头', '片尾'].every((k) => polishSettings.includes(k)), true)
+  check('⑰ 旧 .right-col / .side-tabs 锚点已退场（新页不靠旧 DOM）',
+    !/class="right-col"|class="side-tabs"/.test(polishWorkbench + polishSettings), true)
+  const dockTabsOk = (s) => JSON.stringify(dockTabs(s)) === JSON.stringify(['props', 'settings', 'llm'])
+  const stageTabsOk = (s) => JSON.stringify(stageTabs(s)) === JSON.stringify(['project', 'canvas', 'intro'])
   const MUT17 = [
-    ['摘掉"轨道设置打开时让位"（两份面板并存）', timelineEditor, (s) => s.replace('<div v-if="!laneOpen" class="props-panel card"', '<div class="props-panel card"'), (m) => nameOpens(m) && itemYields(m)],
-    // ⚠️ 变异要跟着**当前源码的形状**走（2026-10-14：`lane.type` → `laneTypeOf(lane)`）。
-    //    锚点过时的症状是**变异静默失效**（replace 找不到东西 ⇒ 源码没变 ⇒
-    //    "判据翻面"那条判据失败），而不是报"锚点找不到" —— 这里刻意两条都换了，
-    //    只要今天源码里是哪种写法，变异都能真的改到东西。
-    ['轨道名不可点（没有入口）', timelineEditor, (s) => s
-      .replace("@click.stop=\"emit('lane-open', laneTypeOf(lane))\"", '')
-      .replace("@click.stop=\"emit('lane-open', lane.type)\"", ''), (m) => nameOpens(m)],
-    ['往 Teleport 目标里塞子节点', polishView, (s) => s.replace('<div id="tl-props-host"></div>', '<div id="tl-props-host"><span></span></div>'), (m) => panelOk(m)],
-    ['把「画面尺寸」页签删掉（回不去调画布）', polishView, (s) => s.replace("sideTab === 'canvas'", "sideTab === 'canvasX'"), (m) => hasSideTabs(m)],
-    ['画面尺寸那块搬出页签（不再同一位置切换）', polishView, (s) => {
-      // ⚠️ 锚在项目页签**之后**的那个 v-else（文件里 1000 行附近还有别的 v-else）
-      const p = s.indexOf("sideTab === 'project'")
-      const i = s.indexOf('<template v-else>', p)
-      const j = s.indexOf('</template>', i)
-      return s.slice(0, i) + s.slice(i, j).replace('orientationOptions', 'canvasOptsX') + s.slice(j)
-    }, (m) => canvasInsideTab(m)],
-    ['把项目设置那一半删掉（用户说"没想到"的那件事）', polishView, (s) => {
-      const i = s.indexOf("<template v-if=\"sideTab === 'project'\">")
-      const j = s.indexOf('<template v-else>', i)
-      return s.slice(0, i) + s.slice(i, j).replace('runLlmJob', 'llmJobX') + s.slice(j)
-    }, (m) => projectInsideTab(m)],
-    ['右栏又拆成多块卡片（把时间轴挤走）', polishView, (s) => {
-      const rc = s.indexOf('<div class="right-col">')
-      const at = s.indexOf('<div class="card">', rc)
-      return s.slice(0, at) + '<div class="card"></div>' + s.slice(at)
-    }, (m) => lanePanelResident(m)],
-    ['右栏两块不包包装（第二块会掉到下一行占满整宽）', polishView, (s) => s.replace('class="right-col"', 'class="right-col-x"'), (m) => rightColWrapped(m)],
-    ['选中块不收起轨道设置', timelineEditor, (s) => s.replace("if (props.laneOpen) emit('lane-open', '')", ''), (m) => blockSelectClosesLane(m)],
-    ['退回"一轨一屏"（点谁换谁）', polishView, (s) => s.replace(`<div class="lane-group" :class="{ on: openLane === 'subtitles' }"`, `<div v-if="openLane === 'subtitles'" class="lane-group"`), (m) => allGroupsAtOnce(m)],
-    ['摘掉一段（面板里少一条轨道的设置）', polishView, (s) => s.replace('<div class="lane-group-h">区域设置</div>', ''), (m) => allGroupsAtOnce(m)],
-    ['把「分段 / 屏蔽」那个纯信息组装回来', polishView, (s) => s.replace('<div class="lane-group-h">区域设置</div>', '<div class="lane-group-h">分段 / 屏蔽</div><div class="lane-group-h">区域设置</div>'), (m) => allGroupsAtOnce(m) && noInfoOnly(m)],
-    ['把「音效」音量组装回来', polishView, (s) => s.replace('<div class="lane-group-h">区域设置</div>', '<div class="lane-group-h">音效</div><div class="lane-group-h">区域设置</div>'), (m) => allGroupsAtOnce(m) && noInfoOnly(m)],
-    // 变异：「自动」那颗挪进一个独立的 `.row` ⇒ 三颗不再同行
-    ['把「自动」那颗挪到另一行（三颗不再同行）', polishView,
-      (s) => s.replace('      <button class="mini-btn flex-1 jc-center"' + String.fromCharCode(10) + '              :class="{ selected: stickerCfg.position_mode === \'manual\' }"',
-                       '      </div>' + String.fromCharCode(10) + '      <div class="row mt-4">' + String.fromCharCode(10) + '      <button class="mini-btn flex-1 jc-center"' + String.fromCharCode(10) + '              :class="{ selected: stickerCfg.position_mode === \'manual\' }"'),
-      (m) => selectBtnsOneRow(m)],
-    ['往面板里加回一条解释文字（hint 行）', polishView, (s) => s.replace('<div class="lane-group-h">区域设置</div>', '<div class="lane-group-h">区域设置</div><div class="hint mt-4">开关只影响渲染，不改事件</div>'), (m) => onlyControls(m)],
-    ['加回"音效事件 N 条"那行读数', polishView, (s) => s.replace('<div class="lane-group-h">区域设置</div>', '<div class="lane-group-h">区域设置</div><div class="row spread small mt-4"><span class="muted">音效事件</span></div>'), (m) => onlyControls(m)],
-    ['点轨道名不再滚到那一段', polishView, (s) => s.replace("if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' })", ''), (m) => focusScrolls(m)],
+    ['dock 少了一个页签（LLM 预设没了）', polishWorkbench, (s) => s.replace(/dockTab === 'llm'/g, "dockTab === 'llmX'"), dockTabsOk],
+    ['属性 dock 改成 v-if（切页签就卸载，Teleport 目标消失）', polishWorkbench, (s) => s.replace("v-show=\"dockTab === 'props'\"", "v-if=\"dockTab === 'props'\""), (m) => /v-show="dockTab === 'props'"/.test(m) && !m.includes('v-if="dockTab ===')],
+    ['往 Teleport 目标里塞子节点', polishWorkbench, (s) => s.replace('<div id="polish-props-dock" class="props-dock-host"></div>', '<div id="polish-props-dock" class="props-dock-host"><span></span></div>'), emptyDock],
+    ['阶段设置少了一个页签（片头片尾）', polishSettings, (s) => s.replace("@click=\"tab = 'intro'\"", "@click=\"tab = 'introX'\""), stageTabsOk],
+    ['阶段设置删掉弹幕偏移（旧能力静默丢）', polishSettings, (s) => s.replaceAll('弹幕偏移', '偏移'), (m) => m.includes('弹幕偏移')],
   ]
-  for (const [what, src, mutate, still] of MUT17) {
-    const m = mutate(src)
-    check(`[变异] ⑰ ${what} → 源码确实被改了`, m !== src, true)
-    check(`[变异] ⑰ ${what} → 判据翻面`, still(m), false)
+  for (const [what, src2, mutate, still] of MUT17) {
+    const m = mutate(src2)
+    check('[变异] ⑰ ' + what + ' → 源码确实被改了', m !== src2, true)
+    check('[变异] ⑰ ' + what + ' → 判据翻面', still(m), false)
   }
 }
 
-// ── ⑱ 弹幕字体 / 显示开关（无独立泳道 ⇒ 住字幕轨面板；量宽与渲染同族）（2026-10-06）──
+
+// ── ⑱ 弹幕字体 / 显示开关（S5 改写：旧 PolishView → PolishStageSettings + usePolishWorkbench）──
+// 弹幕仍没有独立泳道；显示开关从「弹幕设置」标签变成阶段设置里的 checkbox（emit toggle-lane）。
 {
   const noDanmakuLane = (s) => !s.includes("lane: 'danmaku'")
-  // 2026-11-14：显示开关不再是 checkbox，而是「弹幕设置」这个 `.sw-toggle` 标签（点标签切换）。
-  const dmToggleInPanel = (s) => {
-    const head = s.indexOf('>弹幕设置</label>')
-    if (head < 0) return false
-    const open = s.lastIndexOf('<label', head)
-    if (open < 0) return false
-    const tag = s.slice(open, head)
-    return /class="sw-toggle/.test(tag) && /@click\.prevent="toggleLane\('danmaku'\)"/.test(tag)
-  }
-  const dmFontSaves = (s) => s.includes('saveProjectPatch(pid.value, dir.value, { danmaku_font: next })')
-  // ⚠️ **2026-10 口径再变一次**（用户：「弹幕设置的字体为什么还显示跟字幕？字幕不是乐米波波体，
-  //   而弹幕默认为 noto」）：空值从"跟随字幕那条字体栈"改成**出厂默认文字字体**（`Noto Sans SC`）。
-  //   旧口径的两个真问题：① 字幕那栏存的是**族名**、弹幕这栏存的是**库 id**，格式本就不同；
-  //   ② **真出片通道（底座转译器）从来不实现这一档**（填 `'Sans'`）⇒ 预览是字幕那支、
-  //      成片是 `Sans`，**不一致且不报错**。所以判据现在钉的是"三处都退到同一个常量"。
-  //   判据的意图没变（量宽必须带字体族、缓存键必须含字体族、视频与绘制同族），只换锚点。
-  const DM_DEFAULT = 'Noto Sans SC';
+  const dmToggleInPanel = (s) =>
+    /lanesOn\.danmaku === true/.test(s) && /@change="emit\('toggle-lane', 'danmaku'\)"/.test(s)
+  const dmFontSaves = (s) => /function onDanmakuFont\(e\) \{ save\(\{ danmaku_font:/.test(s)
+  const DM_DEFAULT = 'Noto Sans SC'
   const measureByFamily = (s) =>
     s.includes('export function measureDanmakuWidths(dms, fontSize, fontFamily)')
     && s.includes('hit.size === size && hit.family === family')
     && s.includes("dmMeasureCtx.font = '600 ' + size + 'px ' + (family || 'sans-serif')")
     && s.includes('function dmFontFamily(cfg)')
-    // 空值必须退到**出厂默认那支**（不是裸 sans-serif、也不是字幕那支）：
     && new RegExp("const fam = own \\|\\| '" + DM_DEFAULT + "'").test(s)
-    // 旧的"跟随字幕"读法必须已经不在这个函数里（回归钉子）：
     && !s.includes('const sub = (cfg.style && cfg.style.subtitle && cfg.style.subtitle.font)')
   const templateMeasuresByFamily = (s) =>
     s.includes('function dmFontFamily()')
-    && s.includes('cx.font = \'600 \' + fs + \'px \' + dmFontFamily();')
-    // 绘制那条腿必须与量宽走**同一个**函数（否则量宽字体 ≠ 画的字体）
+    && s.includes("cx.font = '600 ' + fs + 'px ' + dmFontFamily();")
     && s.includes("ctx.font = '600 ' + fs_dm + ' ' + dmFontFamily();")
     && new RegExp("var fam = own \\|\\| '" + DM_DEFAULT + "'").test(s)
     && !s.includes('CFG.style.subtitle && CFG.style.subtitle.font')
-  // ⚠️ **出片那条腿（底座转译器）也必须同口径** —— 它才是真出片路径，而它原先填的是 `'Sans'`
-  //    （与上面两处不一致，正是"预览≠成片"的本体）。判据钉三件：常量在、两处消费都用它、
-  //    那份 `'Sans'` 不再出现。
   const translatorMatches = (s) =>
     new RegExp("const DEFAULT_DANMAKU_FONT = '" + DM_DEFAULT + "'").test(s)
     && s.includes('font: dmStyle.font || DEFAULT_DANMAKU_FONT')
@@ -915,62 +512,57 @@ for (const [file, src, names] of CRITICAL_BINDINGS) {
     /\.dm \{[\s\S]{0,700}?font-family:inherit;/.test(s) && /\.cap \{[\s\S]{0,400}?font-family:inherit;/.test(s)
   const measOk = (m) => measureByFamily(m) && templateMeasuresByFamily(templateHtml) && layersInheritFont(previewVue)
   check('⑱ 弹幕没有独立泳道（用户口径：不加泳道）', noDanmakuLane(timelineEditor), true)
-  check('⑱ 弹幕的显示开关住字幕轨面板', dmToggleInPanel(polishView), true)
-  check('⑱ 弹幕字体走 `danmaku_font` 落盘', dmFontSaves(polishView), true)
+  check('⑱ 弹幕的显示开关住阶段设置（lanesOn.danmaku + emit toggle-lane）', dmToggleInPanel(polishSettings), true)
+  check('⑱ 弹幕字体走 `danmaku_font` 落盘', dmFontSaves(polishSettings), true)
   check('⑱ 预览量宽带字体族 + 缓存键含字体族', measureByFamily(engineJs), true)
   check('⑱ 模板 canvas 量宽带字体族（与预览同口径）', templateMeasuresByFamily(templateHtml), true)
   check('⑱ 出片转译器同口径（空值 = 出厂默认，不再是 `Sans`）', translatorMatches(translator), true)
-  check('⑱ 下拉首项不再叫「跟字幕」（用户点名）', /label: '默认 · Noto Sans SC'/.test(polishView), true)
+  check('⑱ 下拉首项不再叫「跟字幕」（用户点名）', /<option value="">默认（Noto Sans SC）<\/option>/.test(polishSettings), true)
   check('⑱ `.dm` / `.cap` 声明 `font-family:inherit`（否则被全局 `*` 规则盖掉）', layersInheritFont(previewVue), true)
   const MUT18 = [
     ['量宽的缓存键丢掉字体族（换字体拿旧宽度 ⇒ 没滚到边就消失）', engineJs, (s) => s.replace('hit.size === size && hit.family === family', 'hit.size === size'), measOk],
     ['预览量宽退回 sans-serif（丢掉字体族）', engineJs, (s) => s.replace(" + (family || 'sans-serif')", ''), measOk],
     ['`.dm` 的 inherit 摘掉（字体设置静默失效）', previewVue, (s) => s.replace('      font-family:inherit; }', '      }'), layersInheritFont],
     ['模板量宽退回 sans-serif（丢掉字体族）', templateHtml, (s) => s.replace(" + dmFontFamily();\n    for (var i = 0", "\n    for (var i = 0"), templateMeasuresByFamily],
-    ['预览弹幕字体退回裸 sans-serif（丢掉出厂默认）', engineJs, (s) => s.replace(`const fam = own || '${DM_DEFAULT}'`, "const fam = own || 'sans-serif'"), measOk],
-    ['模板弹幕字体退回裸 sans-serif（丢掉出厂默认）', templateHtml, (s) => s.replace(`var fam = own || '${DM_DEFAULT}'`, "var fam = own || 'sans-serif'"), templateMeasuresByFamily],
-    ['预览又改回"跟随字幕"（预览与成片不一致的老病）', engineJs, (s) => s.replace(`const fam = own || '${DM_DEFAULT}'`, 'const fam = own || (cfg.style && cfg.style.subtitle && cfg.style.subtitle.font)'), measOk],
+    ['预览弹幕字体退回裸 sans-serif（丢掉出厂默认）', engineJs, (s) => s.replace("const fam = own || '" + DM_DEFAULT + "'", "const fam = own || 'sans-serif'"), measOk],
+    ['模板弹幕字体退回裸 sans-serif（丢掉出厂默认）', templateHtml, (s) => s.replace("var fam = own || '" + DM_DEFAULT + "'", "var fam = own || 'sans-serif'"), templateMeasuresByFamily],
+    ['预览又改回"跟随字幕"（预览与成片不一致的老病）', engineJs, (s) => s.replace("const fam = own || '" + DM_DEFAULT + "'", 'const fam = own || (cfg.style && cfg.style.subtitle && cfg.style.subtitle.font)'), measOk],
     ['转译器退回 `Sans`（成片与预览分叉、且不报错）', translator, (s) => s.replace('font: dmStyle.font || DEFAULT_DANMAKU_FONT', "font: dmStyle.font ?? 'Sans'"), translatorMatches],
     ['转译器改回不填默认（空值一直传到 libass）', translator, (s) => s.replace('fontFamilyFor(dmStyle.font || DEFAULT_DANMAKU_FONT)', 'fontFamilyFor(dmStyle.font)'), translatorMatches],
-    ['弹幕面板里那枚显示开关摘掉', polishView, (s) => s.replace("@click.prevent=\"toggleLane('danmaku')\"", ''), dmToggleInPanel],
+    ['弹幕显示开关摘掉', polishSettings, (s) => s.replace("@change=\"emit('toggle-lane', 'danmaku')\"", ''), dmToggleInPanel],
   ]
-  for (const [what, src, mutate, still] of MUT18) {
-    const m = mutate(src)
-    check(`[变异] ⑱ ${what} → 源码确实被改了`, m !== src, true)
-    check(`[变异] ⑱ ${what} → 判据翻面`, still(m), false)
-  }
-}
-// ── ⑨ 「打开输出目录」= **只在本机渲染** + 交给服务端弹文件管理器（2026-10-05）──
-// 用户口径：local 模式点一下**直接弹出文件夹**；server 模式**不显示这个按钮**。
-// 两件事都必须钉：① `v-if="isLocal"`（服务端模式回 404，按钮露出来就是"点了没反应"）；
-// ② 点击走 `openPath(dir)`（服务端 spawn 文件管理器），**不许**退回"复制路径 + toast"。
-{
-  const gated = (s) => s.includes('v-if="isLocal"')
-  const wired = (s) => s.includes('await openPath(p)')
-  const noCopy = (s) => !s.includes('copyOutDir')
-  const health = (s) => s.includes("import { localNoAuthKnown } from '../stores/health'")
-    && s.includes('const isLocal = localNoAuthKnown()')
-  check('⑨ 按钮按 isLocal 门控（server 模式不渲染）', gated(polishView), true)
-  check('⑨ 点击走 openPath（不是复制路径）', wired(polishView) && noCopy(polishView), true)
-  check('⑨ isLocal 取自 health store（与路由守卫同一份缓存）', health(polishView), true)
-  const MUT9 = [
-    ['摘掉 isLocal 门控（server 模式也显示）', (s) => s.replace('v-if="isLocal"', 'v-if="true"')],
-    ['退回"复制路径"（不弹文件夹）', (s) => s.replace('await openPath(p)', 'await navigator.clipboard.writeText(p)')],
-    ['门控改成永远为真（自算 live 判定）', (s) => s.replace('const isLocal = localNoAuthKnown()', 'const isLocal = true')],
-  ]
-  for (const [what, mutate] of MUT9) {
-    const m = mutate(polishView)
-    check(`[变异] ⑨ ${what} → 源码确实被改了`, m !== polishView, true)
-    check(`[变异] ⑨ ${what} → 判据翻面`, gated(m) && wired(m) && noCopy(m) && health(m), false)
+  for (const [what, src2, mutate, still] of MUT18) {
+    const m = mutate(src2)
+    check('[变异] ⑱ ' + what + ' → 源码确实被改了', m !== src2, true)
+    check('[变异] ⑱ ' + what + ' → 判据翻面', still(m), false)
   }
 }
 
-// ── ⑩ 面板快捷键不许在输入框里抢键（一个 Delete 删掉整个文本图层那件事）──
-// 用户原话：「封面设计器…我删文本框里的文字，一个 delete 把整个文本图层都删除了」。
-// `CoverDesigner::onPanelKey` 绑在整块 `.controls` 上，而文本框/数值框都在里面 ⇒ 打字时
-// Delete 冒泡到面板 = 删图层。判据分两层：
-//   ① **行为**：把 `utils.isEditableKeyEvent` 从源码抽出来，喂 6 组假事件（这一步是真跑的）；
-//   ② **接线**：四处面板快捷键都真的过它（少一处就是同一类事故的复现）。
+
+// ── ⑨ 「打开输出目录」= 只在本机渲染 + 交给服务端弹文件管理器（S5 改写：旧 PolishView → PolishExportMode）──
+{
+  const gated = (s) => s.includes('v-if="isLocal"')
+  const wired = (s) => s.includes('await openPath(props.dir)')
+  const noCopy = (s) => !s.includes('copyOutDir')
+  const health = (s) => s.includes("import { localNoAuthKnown } from '../../stores/health'")
+    && s.includes('const isLocal = localNoAuthKnown()')
+  check('⑨ 按钮按 isLocal 门控（server 模式不渲染）', gated(polishExportMode), true)
+  check('⑨ 点击走 openPath（不是复制路径）', wired(polishExportMode) && noCopy(polishExportMode), true)
+  check('⑨ isLocal 取自 health store（与路由守卫同一份缓存）', health(polishExportMode), true)
+  const MUT9 = [
+    ['摘掉 isLocal 门控（server 模式也显示）', (s) => s.replace('v-if="isLocal"', 'v-if="true"')],
+    ['退回"复制路径"（不弹文件夹）', (s) => s.replace('await openPath(props.dir)', 'await navigator.clipboard.writeText(props.dir)')],
+    ['门控改成永远为真（自算 live 判定）', (s) => s.replace('const isLocal = localNoAuthKnown()', 'const isLocal = true')],
+  ]
+  for (const [what, mutate] of MUT9) {
+    const m = mutate(polishExportMode)
+    check('[变异] ⑨ ' + what + ' → 源码确实被改了', m !== polishExportMode, true)
+    check('[变异] ⑨ ' + what + ' → 判据翻面', gated(m) && wired(m) && noCopy(m) && health(m), false)
+  }
+}
+
+
+// ── ⑩ 面板快捷键不许在输入框里抢键（S5 改写：预处理旧页 → usePrepareWorkbench）──
 {
   const hit = utilsJs.match(/export function isEditableKeyEvent\(e\) \{[^]*?\n\}/)
   check('⑩ 能从 utils.js 抽出 isEditableKeyEvent', hit !== null, true)
@@ -985,29 +577,29 @@ for (const [file, src, names] of CRITICAL_BINDINGS) {
       ['普通面板/画布', { target: { tagName: 'DIV' } }, false],
       ['没有 target', { }, false],
     ]
-    for (const [what, ev, want] of cases) check(`⑩ ${what} ⇒ 归控件？`, fn(ev), want)
-    // 变异：把 `INPUT` 那一支删掉 ⇒ 输入框立刻不再被认成可编辑
+    for (const [what, ev, want] of cases) check('⑩ ' + what + ' ⇒ 归控件？', fn(ev), want)
     const noInput = hit[0].replace("tag === 'INPUT' || ", '')
     check('[变异] ⑩ 删掉 INPUT 分支的替换命中了源码', noInput !== hit[0], true)
     const fnNoInput = new Function(`${noInput.replace('export function', 'function')}\nreturn isEditableKeyEvent`)()
     check('[变异] ⑩ 输入框不再算可编辑 ⇒ 行为判据翻面', fnNoInput({ target: { tagName: 'INPUT' } }), false)
   }
-  const passes = (src) => /isEditableKeyEvent\(e\)/.test(src)
+  const passes = (src2) => /isEditableKeyEvent\(e\)/.test(src2)
   check('⑩ 封面设计器接管快捷键前先过它（bug 本体）', passes(coverDesigner), true)
   check('⑩ 时间轴编辑器的 Space 也过它', passes(timelineEditor), true)
-  check('⑩ 预处理页的 Space 也过它', passes(prepareView), true)
+  check('⑩ 预处理页的 Space 也过它（usePrepareWorkbench）', passes(prepareWorkbenchJs), true)
   check('⑩ 切片页的 Space/方向键也过它', passes(clipsSection), true)
-  // 变异：把守卫整行摘掉 ⇒ 判据必须翻面（两处调用点各来一次）
   const MUT10 = [
     ['封面设计器摘掉那道闸', coverDesigner],
     ['时间轴编辑器的守卫整行删掉', timelineEditor],
   ]
-  for (const [what, src] of MUT10) {
-    const m = src.replace('if (isEditableKeyEvent(e)) return', '/* no guard */')
-    check(`[变异] ⑩ ${what} → 源码确实被改了`, m !== src, true)
-    check(`[变异] ⑩ ${what} → 判据翻面`, passes(m), false)
+  for (const [what, src2] of MUT10) {
+    const m = src2.replace('if (isEditableKeyEvent(e)) return', '/* no guard */')
+    check('[变异] ⑩ ' + what + ' → 源码确实被改了', m !== src2, true)
+    check('[变异] ⑩ ' + what + ' → 判据翻面', passes(m), false)
   }
 }
+
+
 // ── ⑪ 动图「已加载/已失败」必须绑引擎代（否则热重载后贴纸消失，只能靠 F5 回来）──
 // 事实链：底座 `dhampir_project_open` 成功即 `clear_animations()`（跨仓，见 Dhampir 的
 // `crates/dhampir-wasm/src/timeline_host.rs`）⇒ 引擎手上没有动图了；而宿主 `animLoaded` 按 uri
@@ -1056,6 +648,7 @@ for (const [file, src, names] of CRITICAL_BINDINGS) {
     check(`[变异] ⑪ ${what} → 判据翻面`, ok11(m), false)
   }
 }
+
 // ── ⑫ 剪切按钮的文案按「这一条」而不是「这个项目」（用户报：切一条，所有卡片都显示排队）──
 {
   const labelOk = /cutLabel\(it\.ev\)/
@@ -1080,6 +673,7 @@ for (const [file, src, names] of CRITICAL_BINDINGS) {
     check(`[变异] ⑫ ${what} → 判据翻面`, ok12(m), false)
   }
 }
+
 // ── ⑬ `/api/jobs` 空闲降频，但空闲间隔必须 < SNAPSHOT_TTL_MS（门控靠快照新鲜度）──
 {
   const num = (src, re) => {
@@ -1135,6 +729,94 @@ for (const [file, src, names] of CRITICAL_BINDINGS) {
     check(`[变异] ⑬ ${what} → 判据翻面`, ok13(m, jobsApiJs), false)
   }
 }
+
+// ── ⑲ 换片段**不重挂预览** + Dhampir 原地换片段（S5 改写：旧 PolishView → usePolishWorkbench）──
+{
+  const silentSwitch = (s) =>
+    s.includes('load({ silent: hadEditor })') && s.includes('const hadEditor = ready.value')
+  const resetClipState = (s) =>
+    /function resetClipUiState\(\) \{[\s\S]{0,700}?selectRegion\.value = ''/.test(s)
+      && /function resetClipUiState\(\) \{[\s\S]{0,700}?pointEdit\.value = false/.test(s)
+  const dirWatcher = (s) =>
+    /watch\(\(\) => props\.dir,[\s\S]{0,240}?switchDhampirClip\(\)/.test(s)
+  const srcGen = (s) => s.includes("v.id = 'dhampir-src-' + gen + '-' + i")
+  const buildBeforeResize = (s) => {
+    const at = s.indexOf('async function switchDhampirClip')
+    if (at < 0) return false
+    const fn = s.slice(at, at + 6000)
+    const build = fn.indexOf('await buildDhampirSources(project)')
+    const resize = fn.indexOf('canvas.width = size.w')
+    return build >= 0 && resize > build
+  }
+  const attachSelfHeal = (s) =>
+    s.includes('window.__dhampirAttachedCanvas = canvas')
+      && s.includes('window.__dhampirAttachedCanvas && window.__dhampirAttachedCanvas !== canvas')
+      && s.includes('location.reload()') && s.includes("sessionStorage.setItem(RELOAD_KEY, '1')")
+      && s.includes("sessionStorage.removeItem('yekitrim.dhampir.attachReload')")
+  const pendingDrain = (s) =>
+    /if \(dhampirSwitchPending && !dhampirSwitching\) \{[\s\S]{0,160}?switchDhampirClip\(\)/.test(s)
+  const ok = (s) =>
+    silentSwitch(s) && resetClipState(s) && dirWatcher(s) && srcGen(s) && buildBeforeResize(s)
+      && attachSelfHeal(s) && pendingDrain(s)
+  check('⑲ 切片段走静默加载（父级别卸载编辑器）', silentSwitch(polishWorkbenchJs), true)
+  check('⑲ 片段级草稿自己清（框选态 + 贴纸落点草稿）', resetClipState(polishWorkbenchJs), true)
+  check('⑲ 预览自己听 `props.dir` 换片段', dirWatcher(previewVue), true)
+  check('⑲ 源元素 id 带代际（先建后拆不撞 id）', srcGen(previewVue), true)
+  check('⑲ 换片段：先建源、最后才改画布尺寸/open', buildBeforeResize(previewVue), true)
+  check('⑲ 重挂自救：自动刷新一次（带闸）+ attach 成功后清闸', attachSelfHeal(previewVue), true)
+  check('⑲ 换片段待办有人消费（tick 开头补跑）', pendingDrain(previewVue), true)
+  const MUT19 = [
+    ['切片段退回非静默 load（编辑器被卸载 = 黑屏）', polishWorkbenchJs, (s) => s.replace('load({ silent: hadEditor })', 'load()'), silentSwitch],
+    ['切片段不清贴纸落点草稿（会把上一个片段的坐标写进这个片段）', polishWorkbenchJs, (s) => s.replace("    openLane.value = ''\n    pointEdit.value = false\n    selectRegion.value = ''", "    openLane.value = ''\n    selectRegion.value = ''"), resetClipState],
+    ['预览不再听 dir（换片段后画面停在上一个片段）', previewVue, (s) => s.replace('  switchDhampirClip()\n})', '})\n', 1), dirWatcher],
+    ['源 id 退回不带代际（引擎绑到旧元素上）', previewVue, (s) => s.replace("v.id = 'dhampir-src-' + gen + '-' + i", "v.id = 'dhampir-src-' + i"), srcGen],
+    ['先改画布尺寸再建源（黑窗撑到几百毫秒）', previewVue, (s) => s.replace(
+      "    const previous = [...dhampirVideos, ...[...dhampirTwins.values()].map((t) => t.el)]\n    const { bindings, created } = await buildDhampirSources(project)",
+      "    const previous = [...dhampirVideos, ...[...dhampirTwins.values()].map((t) => t.el)]\n    { const c0 = dhampirCanvasRef.value; if (c0) c0.width = 2 }\n    const { bindings, created } = await buildDhampirSources(project)"), (s) => buildBeforeResize(s) && !s.includes('c0.width = 2')],
+    ['去掉重挂自救（第二块 canvas 从此永远黑）', previewVue, (s) => s.replace('  window.__dhampirAttachedCanvas = canvas', ''), attachSelfHeal],
+    ['去掉换片段待办的消费点', previewVue, (s) => s.replace('    if (dhampirSwitchPending && !dhampirSwitching) {\n      dhampirSwitchPending = false\n      switchDhampirClip()\n    }\n', ''), pendingDrain],
+  ]
+  for (const [what, src2, mutate, still] of MUT19) {
+    const m = mutate(src2)
+    check('[变异] ⑲ ' + what + ' → 源码确实被改了', m !== src2, true)
+    check('[变异] ⑲ ' + what + ' → 判据翻面', still(m), false)
+  }
+}
+
+// ── ⑯ 每条**内容轨**一枚眼睛，结构轨（分段 / 屏蔽）没有（2026-10-06）──
+{
+  const LANE_KEYS = ['subtitles', 'camera', 'sticker', 'effects', 'sfx']
+  const laneDefs = (s) => {
+    const at = s.indexOf('const LANE_DEFS = [')
+    if (at < 0) return ''
+    // ⚠️ 块的注释里也有 `]`（`[stage.lanes]`）—— 不能用"第一个 `]`"当结尾，
+    // 否则截出来的块永远少一半，判据会**假红**（我第一版就是这么挂的）。
+    const end = s.indexOf('const lanes = LANE_DEFS', at)
+    return end < 0 ? s.slice(at) : s.slice(at, end)
+  }
+  const everyLaneHasEye = (s) => {
+    const b = laneDefs(s)
+    return !!b && LANE_KEYS.every((k) => b.includes("lane: '" + k + "'"))
+  }
+  const structLaneHasNoEye = (s) => {
+    const b = laneDefs(s)
+    return !!b && !/type: 'segments'[^\n]*lane:/.test(b)
+  }
+  check('⑯ 五条内容轨都挂了开关名（眼睛）', everyLaneHasEye(timelineEditor), true)
+  check('⑯ 结构轨（分段 / 屏蔽）没有眼睛', structLaneHasNoEye(timelineEditor), true)
+  const MUT16 = [
+    ['给结构轨也补一枚眼睛（假装有作用）', (s) => s.replace("type: 'segments', label: '分段 / 屏蔽'", "type: 'segments', label: '分段 / 屏蔽', lane: 'segments'")],
+    ['摘掉运镜轨的开关名（这条轨道没有眼睛了）', (s) => s.replace("label: '运镜', lane: 'camera',", "label: '运镜',")],
+  ]
+  for (const [what, mutate] of MUT16) {
+    const m = mutate(timelineEditor)
+    check(`[变异] ⑯ ${what} → 源码确实被改了`, m !== timelineEditor, true)
+    check(`[变异] ⑯ ${what} → 判据翻面`, everyLaneHasEye(m) && structLaneHasNoEye(m), false)
+  }
+}
+
+
+
 
 // ── ⑮ 屏蔽区间的跳转必须用**素材帧率**换算源帧 + 段内换算必须**连续**（秒）──
 //
@@ -1231,87 +913,11 @@ for (const [file, src, names] of CRITICAL_BINDINGS) {
   }
 }
 
-// ── ⑲ 换片段**不重挂预览** + Dhampir 原地换片段（2026-10-06 用户报「切片段黑屏、只能 F5」）──
-//
-// 底座 `<canvas>` **一页只 attach 一次、没有 detach** ⇒ 编辑器整棵重挂（换节点）那一刻起，
-// 引擎就再也画不到新 canvas 上（日志里首屏照样跑完，画面永远黑）。所以：
-//   ① 切片段走**静默加载**（父级别卸载编辑器）；
-//   ② `PolishPreview` 自己 `watch(props.dir)` 原地换片段（工程/源/字幕/贴纸/字体）；
-//   ③ 真的撞上重挂（列表模式弹回等）时**自动刷新一次**自救（sessionStorage 挡刷新环）。
-{
-  // ① 父级：切片段静默
-  const silentSwitch = (s) =>
-    s.includes('load({ silent: hadEditor })') && s.includes('const hadEditor = ready.value')
-  // ② 切片段要自己清的片段级草稿（以前靠"整棵重挂"顺手清零）
-  // ⚠️ 这里**不再要求** `coverKey++`：2026-10-06 的事故就是它（重挂那一刻 `dir` 还没换过来 ⇒
-  // 设计器读到旧片段、600ms 防抖把旧片段整套 `[cover]` 写进新片段）。封面现在自己
-  // `watch(props.dir)` 换片段 + 写盘前核对基线，那两条由 `check-cover-stage.mjs` ⑧ 守（4 处变异）。
-  const resetClipState = (s) =>
-    /function resetClipUiState\(\) \{[\s\S]{0,700}?selectRegion\.value = ''/.test(s)
-      && /function resetClipUiState\(\) \{[\s\S]{0,700}?pointEdit\.value = false/.test(s)
-  // ③ 预览自己听 dir
-  const dirWatcher = (s) =>
-    /watch\(\(\) => props\.dir,[\s\S]{0,240}?switchDhampirClip\(\)/.test(s)
-  // ④ 源元素 id 必须带**代际**：先建新源后拆旧源时，同 id 会让 `getElementById` 拿到旧那批
-  const srcGen = (s) => s.includes("v.id = 'dhampir-src-' + gen + '-' + i")
-  // ⑤ 换片段里：**先建源**（那段 await 期间旧画面照常画），最后才改 canvas 尺寸/open
-  //    （先改尺寸 = 交换链被换掉 = 黑屏窗口被撑到几百毫秒；实测 1.5s 时平均亮度 0.18）
-  const buildBeforeResize = (s) => {
-    const at = s.indexOf('async function switchDhampirClip')
-    if (at < 0) return false
-    const fn = s.slice(at, at + 6000)
-    const build = fn.indexOf('await buildDhampirSources(project)')
-    const resize = fn.indexOf('canvas.width = size.w')
-    return build >= 0 && resize > build
-  }
-  // ⑥ 自救：本页已经 attach 过别的 canvas ⇒ 自动刷一次（有闸）+ 重挂后再挂回来要清闸
-  const attachSelfHeal = (s) =>
-    s.includes('window.__dhampirAttachedCanvas = canvas')
-      && s.includes('window.__dhampirAttachedCanvas && window.__dhampirAttachedCanvas !== canvas')
-      && s.includes('location.reload()') && s.includes("sessionStorage.setItem(RELOAD_KEY, '1')")
-      && s.includes("sessionStorage.removeItem('yekitrim.dhampir.attachReload')")
-  // ⑦ 待办必须有人消费（首屏没起来 / 有帧在飞时被拦下那次，否则静默丢掉 = 画面停在上一个片段）
-  const pendingDrain = (s) =>
-    /if \(dhampirSwitchPending && !dhampirSwitching\) \{[\s\S]{0,160}?switchDhampirClip\(\)/.test(s)
-  const ok = (s) =>
-    silentSwitch(s) && resetClipState(s) && dirWatcher(s) && srcGen(s) && buildBeforeResize(s)
-      && attachSelfHeal(s) && pendingDrain(s)
-  check('⑲ 切片段走静默加载（父级别卸载编辑器）', silentSwitch(polishView), true)
-  check('⑲ 片段级草稿自己清（框选态 + 贴纸落点草稿）', resetClipState(polishView), true)
-  check('⑲ 预览自己听 `props.dir` 换片段', dirWatcher(previewVue), true)
-  check('⑲ 源元素 id 带代际（先建后拆不撞 id）', srcGen(previewVue), true)
-  check('⑲ 换片段：先建源、最后才改画布尺寸/open', buildBeforeResize(previewVue), true)
-  check('⑲ 重挂自救：自动刷新一次（带闸）+ attach 成功后清闸', attachSelfHeal(previewVue), true)
-  check('⑲ 换片段待办有人消费（tick 开头补跑）', pendingDrain(previewVue), true)
-  const MUT19 = [
-    ['切片段退回非静默 load（编辑器被卸载 = 黑屏）', polishView, (s) => s.replace('load({ silent: hadEditor })', 'load()'), silentSwitch],
-    ['切片段不清贴纸落点草稿（会把上一个片段的坐标写进这个片段）', polishView, (s) => s.replace('  pointEdit.value = false\n  draftPos.value = { x: 50, y: 50 }', '  draftPos.value = { x: 50, y: 50 }'), resetClipState],
-    ['预览不再听 dir（换片段后画面停在上一个片段）', previewVue, (s) => s.replace('  switchDhampirClip()\n})', '})\n', 1), dirWatcher],
-    ['源 id 退回不带代际（引擎绑到旧元素上）', previewVue, (s) => s.replace("v.id = 'dhampir-src-' + gen + '-' + i", "v.id = 'dhampir-src-' + i"), srcGen],
-    ['先改画布尺寸再建源（黑窗撑到几百毫秒）', previewVue, (s) => s.replace(
-      "    const previous = [...dhampirVideos, ...[...dhampirTwins.values()].map((t) => t.el)]\n    const { bindings, created } = await buildDhampirSources(project)",
-      "    const previous = [...dhampirVideos, ...[...dhampirTwins.values()].map((t) => t.el)]\n    { const c0 = dhampirCanvasRef.value; if (c0) c0.width = 2 }\n    const { bindings, created } = await buildDhampirSources(project)"), (s) => buildBeforeResize(s) && !s.includes('c0.width = 2')],
-    ['去掉重挂自救（第二块 canvas 从此永远黑）', previewVue, (s) => s.replace('  window.__dhampirAttachedCanvas = canvas', ''), attachSelfHeal],
-    ['去掉换片段待办的消费点', previewVue, (s) => s.replace('    if (dhampirSwitchPending && !dhampirSwitching) {\n      dhampirSwitchPending = false\n      switchDhampirClip()\n    }\n', ''), pendingDrain],
-  ]
-  for (const [what, src, mutate, still] of MUT19) {
-    const m = mutate(src)
-    check(`[变异] ⑲ ${what} → 源码确实被改了`, m !== src, true)
-    check(`[变异] ⑲ ${what} → 判据翻面`, still(m), false)
-  }
-}
 
-// ── ⑳ 多段切片：预处理页列表 → 服务端 → Cutter 一条链（2026-10-06 粗剪拓展）──
-//
-// 用户口径：「在预处理位置可以设置多个切片入点出点以列表形式，这样就可以分段但是合并输出」。
-// 这条链**四段缺一不可**（缺哪段都是"界面能填、切出来还是单段"或"多段写不进去"）：
-//   ① 界面：列表（加/删/每段时长/总时长）+ 标记落到选中行；**只剩一段不给删**；
-//   ② 载荷：**多段才带 `ranges`**（单段与老的「标记入点/出点」逐字段同形 —— 老服务端/老路径零差异）；
-//   ③ 服务端：认 `ranges`，`start/end` 拉成首段起、末段末，多段才写进事件；
-//   ④ Cutter：多段 = 逐段剪 `.ts` → concat 不重编码（单段仍走老路径）。
+// ── ⑳ 多段切片：切片页列表 → 服务端 → Cutter 一条链（S5 改写：旧 PrepareView → stages/slices/ManualSlice）──
+// 用户口径不变；S2 把「手动切片 / 添加片段」从预处理搬进切片工作台，锚点换到 ManualSlice.vue。
 console.log('\n⑳ 多段切片一条链（列表 → 载荷 → 服务端 → Cutter）')
 {
-  const prepareView = await read('webui/src/views/PrepareView.vue')
   const projectDataApi = await read('crates/yekitrim-server/src/api/project_data')
   const cutter = await read('crates/yekitrim-core/src/cutting/mod.rs')
   const typesRs = await read('crates/yekitrim-core/src/types/mod.rs')
@@ -1320,17 +926,12 @@ console.log('\n⑳ 多段切片一条链（列表 → 载荷 → 服务端 → C
     s.includes('const sliceRows = ref(') && s.includes('function addSliceRow(')
       && /function removeSliceRow\(i\) \{[\s\S]{0,200}?length <= 1[\s\S]{0,80}?return/.test(s)
   const payloadCompat = (s) => /\.\.\.\(ranges && ranges\.length > 1 \? \{ ranges \} : \{\}\)/.test(s)
-  // ⚠️ 2026-11-25（T9 结构体化 + T18 拆分）：请求体不再走 `body.get("ranges")` —— 现在是强类型字段
-  // `ranges: Vec<EventRangeBody>`，服务端仍按「多段才写」处理（`ranges.len() > 1`）。
   const serverTakesRanges = (s) =>
     /ranges:\s*Vec<EventRangeBody>/.test(s) && /ranges\.len\(\) > 1/.test(s) && /ranges\.push\(/.test(s)
-  // 多段分支必须**真的可达**（只查"有这几个函数"的话，把 `if ranges.len() <= 1` 改成恒真
-  // 也照样通过 —— 实测踩过）
   const cutterMulti = (s) =>
     /fn cut_event\([\s\S]{0,700}?if ranges\.len\(\) <= 1 \{/.test(s)
       && /fn cut_parts_and_concat\(/.test(s) && /fn run_cut_part\(/.test(s)
       && /fn concat_parts_copy\(/.test(s) && /"mpegts"/.test(s)
-  // `cut_ranges()` 的语义：空 ⇒ 回退单段；非空 ⇒ 原样（只查签名同样会被"恒假"骗过）
   const emptyMeansSingle = (s) => {
     const i = s.indexOf('pub fn cut_ranges(&self)')
     if (i < 0) return false
@@ -1339,35 +940,30 @@ console.log('\n⑳ 多段切片一条链（列表 → 载荷 → 服务端 → C
       && /self\.ranges\.clone\(\)/.test(body)
   }
 
-  check('⑳ 界面有列表（加段/删段且**只剩一段不给删**）', hasList(prepareView), true,
+  check('⑳ 界面有列表（加段/删段且**只剩一段不给删**）', hasList(manualSlice), true,
     '删成 0 段 = 没有要切的东西，按钮该禁用而不是静默变成别的语义')
-  check('⑳ 载荷：多段才带 ranges（单段与老路径同形）', payloadCompat(prepareView), true,
+  check('⑳ 载荷：多段才带 ranges（单段与老路径同形）', payloadCompat(manualSlice), true,
     '单段也塞 ranges 的话，老服务端/老脚本收到的是另一种形状')
   check('⑳ 服务端认 ranges（首段起、末段末，多段才写进事件）', serverTakesRanges(projectDataApi), true)
   check('⑳ Cutter 多段：逐段剪 ts + concat', cutterMulti(cutter), true)
   check('⑳ `cut_ranges()`：空 = 单段', emptyMeansSingle(typesRs), true)
 
   const MUT20 = [
-    ['载荷一律带 ranges（单段线格式被改）', prepareView, (s) => s.replace('...(ranges && ranges.length > 1 ? { ranges } : {})', '...(ranges ? { ranges } : {})'), payloadCompat],
-    ['删段不再挡"只剩一段"', prepareView, (s) => s.replace('  if (sliceRows.value.length <= 1) return\n', ''), hasList],
+    ['载荷一律带 ranges（单段线格式被改）', manualSlice, (s) => s.replace('...(ranges && ranges.length > 1 ? { ranges } : {})', '...(ranges ? { ranges } : {})'), payloadCompat],
+    ['删段不再挡"只剩一段"', manualSlice, (s) => s.replace('  if (sliceRows.value.length <= 1) return\n', ''), hasList],
     ['服务端不再按多段处理 ranges', projectDataApi, (s) => s.replace('ranges.len() > 1', 'ranges.len() > 0'), serverTakesRanges],
     ['Cutter 不再逐段剪（多段退化成单段）', cutter, (s) => s.replace('    if ranges.len() <= 1 {', '    if true {'), cutterMulti],
     ['`cut_ranges()` 不再回退单段（空 ranges ⇒ 什么都不切）', typesRs, (s) => s.replace('        } else {\n            self.ranges.clone()\n        }', '        }'), emptyMeansSingle],
   ]
-  for (const [what, src, mutate, still] of MUT20) {
-    const m = mutate(src)
-    check(`[变异] ⑳ ${what} → 源码确实被改了`, m !== src, true)
-    check(`[变异] ⑳ ${what} → 判据翻面`, still(m), false)
+  for (const [what, src2, mutate, still] of MUT20) {
+    const m = mutate(src2)
+    check('[变异] ⑳ ' + what + ' → 源码确实被改了', m !== src2, true)
+    check('[变异] ⑳ ' + what + ' → 判据翻面', still(m), false)
   }
 }
 
-// ── ㉑ 左侧项目列表：**最新加入的在最上面**（用户口径 2026-10-06）──
-//
-// 服务端 `GET /api/projects` 是 `ORDER BY id`（**老的在前面**，`db.rs::list_projects`）——
-// 侧栏必须自己翻过来。两条一起钉：
-//   ① `filteredProjects` 走 `sortProjectsNewestFirst`（`created_at` 降序，同秒按 `id` 降序兜底）；
-//   ② 侧栏那枚**短标识**（`.vue` 里的 `projectLabels`）仍旧按 `id` **升序**算 ——
-//      列表顺序怎么变，每个项目的标识都不许跟着变（否则"项目 3"会换到另一个项目上）。
+
+// ── ㉑ 左侧项目列表：最新加入的在最上面（S5 未改锚点，原样恢复）──
 console.log('\n㉑ 侧栏项目列表：最新加入的在上（且短标识不跟着顺序变）')
 {
   const workbenchStore = await read('webui/src/stores/workbench.js')
@@ -1380,7 +976,6 @@ console.log('\n㉑ 侧栏项目列表：最新加入的在上（且短标识不�
       && /return \(Number\(b\?\.id\) \|\| 0\) - \(Number\(a\?\.id\) \|\| 0\)/.test(s)
   const wired = (s) => /return sortProjectsNewestFirst\(list\)/.test(s)
       && /const list = kw[\s\S]{0,400}?: wb\.projects/.test(s)
-  // 短标识的稳定性：`projectLabels` 里那次排序必须是 **id 升序**
   const labelsStable = (s) =>
     /const projectLabels = computed\(\(\) => \{[\s\S]{0,600}?sort\(\(a, b\) => Number\(a\.id\) - Number\(b\.id\)\)/.test(s)
 
@@ -1389,48 +984,33 @@ console.log('\n㉑ 侧栏项目列表：最新加入的在上（且短标识不�
   check('㉑ `filteredProjects` 真的走了这个排序（过滤分支也要走）', wired(workbenchStore), true)
   check('㉑ 短标识仍按 id 升序（不随列表顺序变）', labelsStable(sideNav), true)
 
-  // ⚠️ 每条变异带**自己那一条**判据（别写成把几条判据混在一个表达式里 —— 那会在
-  // "变异打在另一个文件上"时假绿，实测第一版就是这么侥幸通过的）。
   const MUT21 = [
     ['排序方向反了（又变成老的在最上面）', workbenchStore, (s) => s.replace('    if (ca !== cb) return cb - ca', '    if (ca !== cb) return ca - cb'), newestFirst],
     ['过滤分支绕过排序（有过滤词时顺序又变回服务端顺序）', workbenchStore, (s) => s.replace('  return sortProjectsNewestFirst(list)', '  return list'), wired],
     ['短标识改成跟着列表顺序算（"项目 3"会换人）', sideNav, (s) => s.replace('  const list = [...(wb.projects || [])].sort((a, b) => Number(a.id) - Number(b.id))', '  const list = [...(wb.projects || [])]'), labelsStable],
   ]
-  for (const [what, src, mutate, still] of MUT21) {
-    const m = mutate(src)
-    check(`[变异] ㉑ ${what} → 源码确实被改了`, m !== src, true)
-    check(`[变异] ㉑ ${what} → 判据翻面`, still(m), false)
+  for (const [what, src2, mutate, still] of MUT21) {
+    const m = mutate(src2)
+    check('[变异] ㉑ ' + what + ' → 源码确实被改了', m !== src2, true)
+    check('[变异] ㉑ ' + what + ' → 判据翻面', still(m), false)
   }
 }
 
-// ── ㉒ 多段片段要有**特殊标记**（用户口径 2026-10-06：「多段的切片需要特殊标记」）──
-//
-// 四处卡片墙都要认得出多段（缺一处就是"有的列表看得出来、有的看不出来"）：
-//   ① 切片页卡片墙（已剪卡片 + 未剪切事件卡片）
-//   ② 精修页片段条（`FragmentList` 的卡片 + `PolishView::clipRow` 给的 `segments`）
-//   ③ 首页「切片总览」（两栏卡片）
-//   ④ 索引侧真把 `ranges` 带出来（`ClipEntry.ranges` + 从 `clip.json` 补）
-// ⚠️ 判据只认 **> 1**（与写侧 `ranges.len() > 1` 同口径）：单段写了 `ranges` 也不算多段。
+
+// ── ㉒ 多段片段的「N 段」标记（S5 改写：旧 PolishView/FragmentList → usePolishWorkbench + PolishRail）──
 console.log('\n㉒ 多段片段的「N 段」标记（四处卡片墙 + 索引带出 ranges）')
 {
-  const clipsSection = await read('webui/src/components/ProjectClipsSection.vue')
-  const polishView = await read('webui/src/views/PolishView.vue')
-  const fragList = await read('webui/src/components/polish/FragmentList.vue')
-  const homeOverview = await read('webui/src/components/HomeClipsOverview.vue')
   const clipIndex = await read('crates/yekitrim-core/src/cutting/clip_index.rs')
-
-  // ⚠️ **逐字匹配**，不用"窗口"：两个段数助手相邻，`[\s\S]{0,300}?` 会跨进下一个函数，
-  // 于是"只把第一个改成恒真"这种变异照样通过（这一版之前就是这么假绿的）。
   const cardWall = (s) =>
     /function clipRangeCount\(c\) \{\n  const n = Array\.isArray\(c\?\.meta\?\.ranges\) \? c\.meta\.ranges\.length : 0\n  return n > 1 \? n : 0\n\}/.test(s)
       && /function eventRangeCount\(ev\) \{\n  const n = Array\.isArray\(ev\?\.ranges\) \? ev\.ranges\.length : 0\n  return n > 1 \? n : 0\n\}/.test(s)
       && /v-if="clipRangeCount\(it\.view\.c\)"/.test(s)
       && /v-if="eventRangeCount\(it\.ev\)"/.test(s)
-  const polishStrip = (s, f) =>
+  const polishStrip = (s, rail) =>
     /const segs = Array\.isArray\(c\.meta\?\.ranges\) \? c\.meta\.ranges\.length : 0/.test(s)
       && /segments: segs > 1 \? segs : 0/.test(s)
-      && /v-if="r\.segments > 1"/.test(f)
-  const overview = (s) =>
+      && /v-if="r\.segments > 1"/.test(rail)
+  const overviewSegs = (s) =>
     /segments: \(Array\.isArray\(meta\.ranges\) \? meta\.ranges\.length : 0\) > 1 \? meta\.ranges\.length : 0/.test(s)
       && /v-if="it\.segments > 1"/.test(s)
   const indexCarries = (s) =>
@@ -1439,24 +1019,25 @@ console.log('\n㉒ 多段片段的「N 段」标记（四处卡片墙 + 索引�
       && /if parsed\.len\(\) > 1 \{\n                entry\.ranges = parsed;/.test(s)
 
   check('㉒ 切片页卡片墙：已剪 + 未剪两种卡片都带标记', cardWall(clipsSection), true)
-  check('㉒ 精修页片段条：clipRow 给 segments + 卡片渲染', polishStrip(polishView, fragList), true)
-  check('㉒ 首页切片总览：条目带 segments + 卡片渲染', overview(homeOverview), true)
+  check('㉒ 精修 rail 片段行：clipRow 给 segments + 卡片渲染', polishStrip(polishWorkbenchJs, polishRail), true)
+  check('㉒ 首页切片总览：条目带 segments + 卡片渲染', overviewSegs(overview), true)
   check('㉒ 索引/片段元数据真的带出 ranges（>1 才带）', indexCarries(clipIndex), true)
 
   const MUT22 = [
     ['判据放宽成 > 0（单段也会被打成「1 段」）', clipsSection, (s) => s.replace('  return n > 1 ? n : 0', '  return n', 1), cardWall],
     ['切片页少了一处渲染（未剪切事件看不出"将切 N 段"）', clipsSection, (s) => s.replace('v-if="eventRangeCount(it.ev)"', 'v-if="false"'), cardWall],
-    ['精修片段条不再给 segments（那边看不出来）', polishView, (s) => s.replace('    segments: segs > 1 ? segs : 0,', ''), (m) => polishStrip(m, fragList)],
-    ['片段卡不渲染标记', fragList, (s) => s.replace('v-if="r.segments > 1"', 'v-if="false"'), (m) => polishStrip(polishView, m)],
-    ['首页总览不带 segments', homeOverview, (s) => s.replace('        segments: (Array.isArray(meta.ranges) ? meta.ranges.length : 0) > 1 ? meta.ranges.length : 0,', ''), overview],
+    ['精修片段条不再给 segments（那边看不出来）', polishWorkbenchJs, (s) => s.replace('      segments: segs > 1 ? segs : 0,\n', ''), (m) => polishStrip(m, polishRail)],
+    ['片段卡不渲染标记', polishRail, (s) => s.replace('v-if="r.segments > 1"', 'v-if="false"'), (m) => polishStrip(polishWorkbenchJs, m)],
+    ['首页总览不带 segments', overview, (s) => s.replace('        segments: (Array.isArray(meta.ranges) ? meta.ranges.length : 0) > 1 ? meta.ranges.length : 0,\n', ''), overviewSegs],
     ['索引条目丢掉 ranges（卡片无从得知）', clipIndex, (s) => s.replace('    pub ranges: Vec<crate::types::EventRange>,\n', ''), indexCarries],
   ]
-  for (const [what, src, mutate, still] of MUT22) {
-    const m = mutate(src)
-    check(`[变异] ㉒ ${what} → 源码确实被改了`, m !== src, true)
-    check(`[变异] ㉒ ${what} → 判据翻面`, still(m), false)
+  for (const [what, src2, mutate, still] of MUT22) {
+    const m = mutate(src2)
+    check('[变异] ㉒ ' + what + ' → 源码确实被改了', m !== src2, true)
+    check('[变异] ㉒ ' + what + ' → 判据翻面', still(m), false)
   }
 }
+
 
 // ── ㉓ 字幕轨道的搜索（上一个/下一个）+ 滚轮缩放（用户口径 2026-10-06）──
 //
@@ -1519,29 +1100,17 @@ console.log('\n㉓ 字幕轨道：搜索（上一个/下一个）+ 滚轮缩放'
   }
 }
 
-// ── ㉔ 多段切片的**选段**：入点/出点只作用于选中的那段（用户口径 2026-10-06）──
-//
-// 用户原话：「预处理的多段切片没法回过头来处理，增加一个选择段，然后入点出点就指影响那个段，
-// 默认新建段时自动转到最新段」。
-//
-// 实测过的病根：行里两个输入框挂了 `@click.stop` ⇒ **想改数字的那位用户怎么点都换不了段**，
-// 接着按「标记入点」就落到别人身上（真页面探针修之前 ②③ 是红的）。四条一起钉：
-//   ① 整行可点选（输入框也认，`@focus` 也算）；
-//   ② 有个显式的选段按钮（`.seg-pick`）；
-//   ③ 加段自动转到最新段；
-//   ④ 界面上写得出来"现在编辑的是第几段"。
+// ── ㉔ 多段切片：选段（S5 改写：旧 PrepareView → stages/slices/ManualSlice）──
 console.log('\n㉔ 多段切片：选段（入点/出点只作用于选中那段）')
 {
-  const prepareView = await read('webui/src/views/PrepareView.vue')
-
   const rowSelectable = (s) =>
-    /class="slice-row" :class="\{ on: i === activeRow \}"[\s\S]{0,200}?@click="activeRow = i"/.test(s)
+    /class="slice-row"[\s\S]{0,160}?:class="\{ on: i === activeRow \}"[\s\S]{0,300}?@click="activeRow = i"/.test(s)
       && !/v-model\.number="r\.start"\s*\n\s*:title="'第 '[\s\S]{0,120}?@click\.stop/.test(s)
       && /@focus="activeRow = i"/.test(s)
   const pickButton = (s) =>
-    /class="seg-pick"[\s\S]{0,400}?@click\.stop="activeRow = i"/.test(s)
+    /class="seg-pick"[\s\S]{0,700}?@click\.stop="activeRow = i"/.test(s)
       && /\.seg-pick\.on \{/.test(s)
-      && /\.slice-row\.on \{ background:var\(--chip-bg\); border-left-color:/.test(s)
+      && /\.slice-row\.on \{ background: var\(--chip-bg\); border-left-color:/.test(s)
   const autoNewest = (s) =>
     /function addSliceRow\(\) \{[\s\S]{0,400}?activeRow\.value = sliceRows\.value\.length - 1/.test(s)
   const showsWhich = (s) =>
@@ -1549,51 +1118,45 @@ console.log('\n㉔ 多段切片：选段（入点/出点只作用于选中那段
       && /编辑中 <b class="seg-cur-num">\{\{ activeRow \+ 1 \}\}<\/b>/.test(s)
       && /const row = sliceRows\.value\[activeRow\.value\] \|\| sliceRows\.value\[0\]/.test(s)
 
-  check('㉔ 整行/输入框都能换段（输入框不许 `@click.stop`）', rowSelectable(prepareView), true)
-  check('㉔ 有显式选段按钮 + 选中态一眼看得见（左侧色条）', pickButton(prepareView), true)
-  check('㉔ 新建段自动转到最新段', autoNewest(prepareView), true)
-  check('㉔ 界面写得出"编辑中第 N 段"、标记按钮 title 说出落点', showsWhich(prepareView), true)
+  check('㉔ 整行/输入框都能换段（输入框不许 `@click.stop`）', rowSelectable(manualSlice), true)
+  check('㉔ 有显式选段按钮 + 选中态一眼看得见（左侧色条）', pickButton(manualSlice), true)
+  check('㉔ 新建段自动转到最新段', autoNewest(manualSlice), true)
+  check('㉔ 界面写得出"编辑中第 N 段"、标记按钮 title 说出落点', showsWhich(manualSlice), true)
 
   const MUT24 = [
-    ['输入框又挂回 `@click.stop`（改数字后换不了段 —— 就是这个 bug）', prepareView,
-      (s) => s.replace(":title=\"'第 ' + (i + 1) + ' 段入点（秒）'\" @focus=\"activeRow = i\"",
-        ":title=\"'第 ' + (i + 1) + ' 段入点（秒）'\" @click.stop"), rowSelectable],
-    ['去掉输入框的 `@focus` 选段', prepareView,
+    ['输入框又挂回 `@click.stop`（改数字后换不了段 —— 就是这个 bug）', manualSlice,
+      (s) => s.replace('              @focus="activeRow = i"', '              @click.stop'), rowSelectable],
+    ['去掉输入框的 `@focus` 选段', manualSlice,
       (s) => s.replaceAll(' @focus="activeRow = i"', ''), rowSelectable],
-    ['整行不再可点选', prepareView,
-      (s) => s.replace('                 @click="activeRow = i">', '                 >'), rowSelectable],
-    ['选段按钮摘掉', prepareView,
-      (s) => s.replace(/<button class="seg-pick"[\s\S]{0,600}?<\/button>/, ''), pickButton],
-    ['新建段不再自动转到最新段', prepareView,
+    ['整行不再可点选', manualSlice,
+      (s) => s.replace('            @click="activeRow = i"\n', ''), rowSelectable],
+    ['选段按钮摘掉', manualSlice,
+      (s) => s.replace(/<button\s+class="seg-pick"[\s\S]{0,900}?<\/button>/, ''), pickButton],
+    ['新建段不再自动转到最新段', manualSlice,
       (s) => s.replace('  activeRow.value = sliceRows.value.length - 1\n', ''), autoNewest],
-    ['界面上不再写"编辑中第 N 段"', prepareView,
+    ['界面上不再写"编辑中第 N 段"', manualSlice,
       (s) => s.replace(/<template v-if="sliceRows\.length > 1">[\s\S]{0,120}?<\/template>/, ''), showsWhich],
   ]
-  for (const [what, src, mutate, still] of MUT24) {
-    const m = mutate(src)
-    check(`[变异] ㉔ ${what} → 源码确实被改了`, m !== src, true)
-    check(`[变异] ㉔ ${what} → 判据翻面`, still(m), false)
+  for (const [what, src2, mutate, still] of MUT24) {
+    const m = mutate(src2)
+    check('[变异] ㉔ ' + what + ' → 源码确实被改了', m !== src2, true)
+    check('[变异] ㉔ ' + what + ' → 判据翻面', still(m), false)
   }
 }
 
-// ── ㉕ 多段切片：**每段都上色** + 缩放底线 = **全长度**（用户口径 2026-10-06）──
-//
-// 两条：
-//   ① 「多段时需要将每一段都颜色标注，而不是只有最新的才标注」⇒ 轨道上 N 段 N 条色带，
-//      每段自己的颜色；列表里的段号用**同一套调色板**（一眼对得上"第 3 段在哪儿"）；
-//   ② 「最大还是定为全长度吧，还是很有必要」⇒ 缩小到底那一档是**动态算的**
-//      （`可用宽度 / 总时长`），固定 `0.5 px/s` 对 3 小时录音要 5400px，根本放不下一屏。
+
+// ── ㉕ 多段切片：每段都上色 + 缩放底线 = 全长度（S5 改写；S5c 在 ManualSlice 补回多段色带）──
+// 旧 PrepareView 的 `:ranges="sliceRows"` / `:active-range="activeRow"` 随旧页删除；S5c 在新页
+// ManualSlice 里加了 sliceBands（全部段各一条 + 同一套 segColor + 当前段高亮 + 可点选换段），
+// 这里同时钉 SubtitleTrack 的旧轨道实现与 ManualSlice 的新接线。
 console.log('\n㉕ 多段：每段上色 + 缩到底 = 全长度')
 {
   const track = await read('webui/src/components/prepare/SubtitleTrack.vue')
   const utils = await read('webui/src/utils.js')
-  const prepareView = await read('webui/src/views/PrepareView.vue')
 
   const palette = (s) =>
     /export const SEG_COLORS = \[/.test(s) && /export function segColor\(i\)/.test(s)
       && (s.match(/line: 'rgba\(/g) || []).length >= 6
-  // ⚠️ **逐字**判"每一段都画"：光查"提到 props.ranges"会被
-  // `? [props.ranges[activeRange]]` 这种"只画当前那段"的变异骗过（实测踩过）。
   const everyBand = (s) =>
     /ranges: \{ type: Array, default: \(\) => \[\] \}/.test(s)
       && /activeRange: \{ type: Number, default: 0 \}/.test(s)
@@ -1605,14 +1168,21 @@ console.log('\n㉕ 多段：每段上色 + 缩到底 = 全长度')
     /const fitScale = computed\(\(\) => \{[\s\S]{0,220}?Math\.min\(SCALES\[0\], viewWidth\(\) \/ s\)/.test(s)
       && /const scaleList = computed\(\(\) => \[fitScale\.value, \.\.\.SCALES\.filter\(\(v\) => v > fitScale\.value\)\]/.test(s)
       && /const scale = computed\(\(\) => scaleList\.value\[/.test(s)
-  const wired = (s) =>
-    /:ranges="sliceRows"/.test(s) && /:active-range="activeRow"/.test(s)
-      && /:style="\{ borderColor: segColor\(i\)\.line/.test(s)
+  const wired = (s) => /:style="\{ borderColor: segColor\(i\)\.line/.test(s)
+  const sliceBandsWired = (s) =>
+    /const sliceBands = computed\(/.test(s)
+      && /const c = segColor\(i\)/.test(s)
+      && /v-for="b in sliceBands"/.test(s)
+      && /:class="\{ on: b\.on \}"/.test(s)
+      && /fmtClock\(b\.start\)/.test(s)
+      && /const on = i === activeRow\.value/.test(s)
+      && /const sliceBandSpan = computed\(/.test(s)
 
   check('㉕ 共享调色板（≥6 色 + `segColor(i)`）', palette(utils), true)
   check('㉕ 轨道：每段一条色带（不是只标当前那段）', everyBand(track), true)
   check('㉕ 缩到底那一档是动态算的（可用宽度 / 总时长）', dynamicFloor(track), true)
-  check('㉕ 列表把整份 ranges 传下去 + 段号用同一套色', wired(prepareView), true)
+  check('㉕ 列表段号用同一套色（ManualSlice 的 seg-pick 仍走 segColor）', wired(manualSlice), true)
+  check('㉕ 新页 ManualSlice 接回多段色带（sliceBands：全部段 + segColor + 当前段高亮）', sliceBandsWired(manualSlice), true)
 
   const MUT25 = [
     ['轨道只画当前那段（回到用户反对的行为）', track,
@@ -1621,116 +1191,88 @@ console.log('\n㉕ 多段：每段上色 + 缩到底 = 全长度')
       (s) => s.replace('    const c = segColor(i)', '    const c = segColor(0)'), everyBand],
     ['缩到底那一档写回固定 0.5（3 小时放不下）', track,
       (s) => s.replace('  return Math.min(SCALES[0], viewWidth() / s)', '  return SCALES[0]'), dynamicFloor],
-    ['列表不再把 ranges 传给轨道', prepareView,
-      (s) => s.replace('            :ranges="sliceRows"\n', ''), wired],
-    ['列表段号不再上色（与色带对不上）', prepareView,
+    ['列表段号不再上色（与色带对不上）', manualSlice,
       (s) => s.replace(':style="{ borderColor: segColor(i).line, color: segColor(i).line,', ':style="{'), wired],
+    ['色带只画当前那段（回到用户反对的行为）', manualSlice,
+      (s) => s.replace('v-for="b in sliceBands"', 'v-for="b in sliceBands.slice(activeRow, activeRow + 1)"'), sliceBandsWired],
+    ['新页色带每段用同一个颜色（分不出第几段）', manualSlice,
+      (s) => s.replace('    const c = segColor(i)', '    const c = segColor(0)'), sliceBandsWired],
+    ['新页色带当前段不再高亮', manualSlice,
+      (s) => s.replace('    const on = i === activeRow.value', '    const on = false'), sliceBandsWired],
     ['调色板缩到 2 色', utils,
-      (s) => s.replace(/export const SEG_COLORS = \[[\s\S]*?\n\]\n/, 'export const SEG_COLORS = [\n  { line: \'rgba(1,1,1,.9)\', fill: \'rgba(1,1,1,.2)\' },\n]\n'), palette],
+      (s) => s.replace(/export const SEG_COLORS = \[[\s\S]*?\n\]\n/, "export const SEG_COLORS = [\n  { line: 'rgba(1,1,1,.9)', fill: 'rgba(1,1,1,.2)' },\n]\n"), palette],
   ]
-  for (const [what, src, mutate, still] of MUT25) {
-    const m = mutate(src)
-    check(`[变异] ㉕ ${what} → 源码确实被改了`, m !== src, true)
-    check(`[变异] ㉕ ${what} → 判据翻面`, still(m), false)
+  for (const [what, src2, mutate, still] of MUT25) {
+    const m = mutate(src2)
+    check('[变异] ㉕ ' + what + ' → 源码确实被改了', m !== src2, true)
+    check('[变异] ㉕ ' + what + ' → 判据翻面', still(m), false)
   }
 }
 
-// ── ㉖ 播放区时间读数必须**同时给秒数**（用户口径 2026-10-06）──
-//
-// 用户原话：「播放（空格）09:36.5 需要显示秒数，方便定位」——时钟负责"读数"，
-// 秒数负责"填数"（切片列表里入点/出点两个框要的就是秒）。
+
+// ── ㉖ 播放区时间读数必须同时给秒数（S5 改写：旧 PrepareView → PrepareWorkbench + usePrepareWorkbench）──
 console.log('\n㉖ 播放区读数：时钟 + 总秒数')
 {
-  const prepareView = await read('webui/src/views/PrepareView.vue')
-  const hasSecs = (s) =>
+  const secsUi = (s) =>
     /class="muted small mono cur-secs"[\s\S]{0,160}?\{\{ fmtSecs\(currentTime\) \}\}/.test(s)
-      && /function fmtSecs\(t\) \{[\s\S]{0,200}?toFixed\(1\) \+ 's'/.test(s)
-  check('㉖ 播放区同时显示时钟与总秒数', hasSecs(prepareView), true
-    , '只有 09:36.5 的话，填进点/出点时还得自己心算')
+  const secsFn = (s) => /function fmtSecs\(t\) \{[\s\S]{0,200}?toFixed\(1\) \+ 's'/.test(s)
+  check('㉖ 预处理播放区同时显示时钟与总秒数', secsUi(prepareWorkbench) && secsFn(prepareWorkbenchJs), true,
+    '只有 09:36.5 的话，填进点/出点时还得自己心算')
+  check('㉖ 手动切片播放器也给秒数（ManualSlice 同口径）',
+    /\{\{ fmtSecs\(currentTime\) \}\}/.test(manualSlice) && secsFn(manualSlice), true)
   const MUT26 = [
-    ['秒数读数摘掉', prepareView,
-      (s) => s.replace(/\s*<span class="muted small mono cur-secs"[^>]*>[^<]*<\/span>/, ''), hasSecs],
-    ['秒数不带单位/精度（填不进那两个框）', prepareView,
-      (s) => s.replace("return (Math.max(0, Number(t) || 0)).toFixed(1) + 's'", 'return Math.max(0, Number(t) || 0)'), hasSecs],
+    ['秒数读数摘掉', prepareWorkbench,
+      (s) => s.replace(/\s*<span class="muted small mono cur-secs"[^>]*>[^<]*<\/span>/, ''), secsUi],
+    ['秒数不带单位/精度（填不进那两个框）', prepareWorkbenchJs,
+      (s) => s.replace("return (Math.max(0, Number(t) || 0)).toFixed(1) + 's'", 'return Math.max(0, Number(t) || 0)'), secsFn],
   ]
-  for (const [what, src, mutate, still] of MUT26) {
-    const m = mutate(src)
-    check(`[变异] ㉖ ${what} → 源码确实被改了`, m !== src, true)
-    check(`[变异] ㉖ ${what} → 判据翻面`, still(m), false)
+  for (const [what, src2, mutate, still] of MUT26) {
+    const m = mutate(src2)
+    check('[变异] ㉖ ' + what + ' → 源码确实被改了', m !== src2, true)
+    check('[变异] ㉖ ' + what + ' → 判据翻面', still(m), false)
   }
 }
 
-// ── ㉗ 「LLM 剪辑」在**右栏「画面构成 / 输出」**面板里（用户口径 2026-10-06）──
-//
-// 用户原话：「llm剪辑放在右侧画面构成输出那个面板上」。
-// 位置本身是需求的一部分，所以判据钉三件：① 轨道设置面板里**没有**它；
-// ② 右栏面板里**有**；③ 排在「渲染导出」**上面**（先重剪、再出片，与工序顺序一致）。
-console.log('\n㉗ LLM 剪辑在右栏「画面构成 / 输出」面板')
+
+// ── ㉗ LLM 剪辑在右 dock 的「LLM 预设」页签（S5 改写：旧右栏项目设置 → dock 三页签之一）──
+console.log('\n㉗ LLM 剪辑在右 dock「LLM 预设」页签')
 {
-  const polishView = await read('webui/src/views/PolishView.vue')
-  const lanePanel = (s) => {
-    const i = s.indexOf('class="lane-panel"')
-    const j = s.indexOf('项目设置 / 画面', i)
-    return i < 0 || j < 0 ? '' : s.slice(i, j)
+  const llmTab = (s) => /dockTab === 'llm'/.test(s) && /<PolishLlmPreset/.test(s)
+  const tabOrder = (s) => {
+    const at = s.indexOf('<div class="dock-tabs">')
+    const end = s.indexOf('</div>', at)
+    const b = s.slice(at, end)
+    return b.indexOf("dockTab === 'props'") < b.indexOf("dockTab === 'settings'")
+      && b.indexOf("dockTab === 'settings'") < b.indexOf("dockTab === 'llm'")
   }
-  // ⚠️ 锚点 = 「项目设置」页签那一半（画面尺寸那半里没有 LLM）。
-  const rightPanel = (s) => {
-    const i = s.indexOf("<template v-if=\"sideTab === 'project'\">")
-    const j = s.indexOf('<template v-else>', i)
-    return i < 0 || j < 0 ? '' : s.slice(i, j)
-  }
-  const inRight = (s) => /@click="runLlmJob"/.test(rightPanel(s))
-  const notInLane = (s) => !/runLlmJob/.test(lanePanel(s))
-  const beforeRender = (s) => {
-    const r = rightPanel(s)
-    const a = r.indexOf('runLlmJob')
-    const b = r.indexOf('openRenderModal')
-    return a >= 0 && b > a
-  }
-  check('㉗ 轨道设置面板里没有 LLM 剪辑', notInLane(polishView), true)
-  check('㉗ 右栏「项目设置」页签里有它（接 `runLlmJob`）', inRight(polishView), true)
-  check('㉗ 且排在「渲染导出」上面（先重剪、再出片）', beforeRender(polishView), true)
-
+  const notInSettings = (s) => !/runLlm|runLlmJob|runLlmSegment/.test(s)
+  const llmActions = (s) => /@click="runAll"/.test(s) && /function redoSeg\(/.test(s) && /@click="redoSeg\(i\)"/.test(s)
+  check('㉗ 右 dock 有「LLM 预设」页签并渲染 PolishLlmPreset', llmTab(polishWorkbench), true)
+  check('㉗ 页签顺序：属性 → 阶段设置 → LLM 预设（阶段设置里没有 LLM 剪辑）', tabOrder(polishWorkbench) && notInSettings(polishSettings), true)
+  check('㉗ LLM 预设页签接全部重做 + 只重做本段（runAll / redoSeg）', llmActions(polishLlmPreset), true)
   const MUT27 = [
-    ['右栏那个按钮不再接 runLlmJob（点不动）', polishView,
-      (s) => s.replace('@click="runLlmJob"', '@click="() => {}"'), inRight],
-    // 变异：把 LLM 剪辑从「项目设置」页签里挪到**画面尺寸**那半（切错页才看得到）
-    // 变异：把 LLM 那半整个挂到「画面尺寸」页签上（切错页才看得到）—— 直接把 sideTab 判据对调
-    ['把 LLM 那半挂到「画面尺寸」页签上', polishView,
-      (s) => s
-        .replace("<template v-if=\"sideTab === 'project'\">", "<template v-if=\"sideTab === 'canvas'\">")
-        .replace('<template v-else>', "<template v-else-if=\"sideTab === 'project'\">"),
-      (m) => inRight(m)],
+    ['dock 里的 LLM 页签摘掉（能力静默消失）', polishWorkbench,
+      (s) => s.replaceAll("dockTab === 'llm'", "dockTab === 'llmX'"), llmTab],
+    ['阶段设置里塞回 runLlm（两处入口）', polishSettings,
+      (s) => s + '\nrunLlm(', notInSettings],
+    ['智能剪辑按钮不再接 runAll（点不动）', polishLlmPreset,
+      (s) => s.replace('@click="runAll"', '@click="() => {}"'), llmActions],
   ]
-  for (const [what, src, mutate, still] of MUT27) {
-    const m = mutate(src)
-    check(`[变异] ㉗ ${what} → 源码确实被改了`, m !== src, true)
-    check(`[变异] ㉗ ${what} → 判据翻面`, still(m), false)
+  for (const [what, src2, mutate, still] of MUT27) {
+    const m = mutate(src2)
+    check('[变异] ㉗ ' + what + ' → 源码确实被改了', m !== src2, true)
+    check('[变异] ㉗ ' + what + ' → 判据翻面', still(m), false)
   }
 }
 
-// ── ㉘ 复合片段（多段切片）的**各段源区间**必须看得见（用户口径 2026-10-06）──
-//
-// 背景：`clip.json` 的 `ranges` 记着"这条片段由源片的哪几段拼出来"，此前界面只显示「N 段」——
-// **哪几段**只有打开 `clip.json` 才知道。用户没法判断"这次合并合不合理"：项目 12 那条 4 段片段
-// 把 07:21 / 15:29 / 27:05 / 27:12 拼成一条（第一条与第二条隔了 7 分 22 秒），
-// 界面上只写「4 段」，看不出跨度。
-//
-// 判据钉四件事：
-//   ① 区间文案**只有一个出口**（`utils.js` 的 `compoundRanges` / `rangesText` / `rangesHint` /
-//      `rangesGapSecs` / `fmtSpan` / `segMark`）—— 四处各写一份的话，改一处漂三处；
-//   ② 切片页**两种**卡片（已剪 / 未剪切事件）都有可见的 `.range-line` 区间行（`v-for="it.ranges"`）；
-//   ③ 精修片段条与首页总览（卡片太小）至少把区间放进悬停 title，且走同一个出口；
-//   ④ 不再有各处手拼的区间文案 —— 尤其**不许**再用 `**` 当强调（用户可见文案里会原样显示成星号）。
+
+// ── ㉘ 复合片段的「各段源区间」（S5 改写：旧 FragmentList → PolishRail；S5c 补回 rangesHint title）──
+// 旧 FragmentList 的 `:title="rangesHint(r.ranges)"` 随旧页消失；S5c 在 PolishRail 的「N 段」chip 上
+// 补回同一出口（clipRow 带 ranges）。这里同时钉 HomeClipsOverview 与 PolishRail。
 console.log('\n㉘ 复合片段的「各段源区间」（可见 + 单一出口）')
 {
   const utils = await read('webui/src/utils.js')
-  const clipsSection = await read('webui/src/components/ProjectClipsSection.vue')
-  const fragList = await read('webui/src/components/polish/FragmentList.vue')
   const homeOverview = await read('webui/src/components/HomeClipsOverview.vue')
-
-  // ① 单一出口：每个函数都按名字 + 关键行钉住（不用 `[\s\S]{0,n}` 窗口 —— 那会跨进相邻函数，
-  //    把某个函数改坏照样通过）
   const formatter = (s) =>
     s.includes('export function compoundRanges(src) {')
     && s.includes('  return out.length > 1 ? out : []')
@@ -1739,8 +1281,6 @@ console.log('\n㉘ 复合片段的「各段源区间」（可见 + 单一出口�
     && s.includes('export function rangesHint(src) {')
     && s.includes('export function fmtSpan(sec) {')
     && s.includes('export function segMark(i) {')
-
-  // ② 两种卡片各有一行，且渲染的是 `it.ranges`（不是只把段数塞进 title）
   const cardRow = (s) =>
     (s.match(/class="range-line"/g) || []).length === 2
     && s.includes('ranges: compoundRanges(meta)')
@@ -1749,31 +1289,17 @@ console.log('\n㉘ 复合片段的「各段源区间」（可见 + 单一出口�
     && s.includes('v-for="(r, i) in it.ranges"')
     && s.includes('{{ fmtSpan(r.start) }}–{{ fmtSpan(r.end) }}')
     && s.includes('{{ segMark(i) }}')
-
-  // ③ 精修片段条（1 处）+ 首页总览（两栏各 1 处）都调同一个出口
-  // ⚠️ 2026-10-06 起是 **1 处**（总览合并成一面卡片墙了；原先两栏各一处 = 2）。
-  //    改回多栏时这个数要跟着改，否则会误报"少了一处"。
-  const titles = (frag, ov) =>
-    frag.includes(':title="rangesHint(r.ranges)"')
-    && (ov.match(/:title="rangesHint\(it\.ranges\)"/g) || []).length === 1
-
-  // ④ 手拼文案（含 `**` 强调）已经清掉：`**` 在 title/卡片上会原样显示成星号
-  const noHandRolled = (...srcs) =>
-    srcs.every((s) => !s.includes("' 段源区间**分段剪、合并输出**"))
-      && srcs.every((s) => !/\*\*分段剪/.test(s))
-
-  check('㉘ 区间文案只有一个出口（utils 的六个函数齐备）', formatter(utils), true)
-  check('㉘ 切片页两种卡片都有可见区间行（各段起–止 + 段号）', cardRow(clipsSection), true)
-  check('㉘ 精修片段条与首页总览的 title 走同一个出口', titles(fragList, homeOverview), true)
-  check('㉘ 不再有手拼的区间文案（`**` 那种会原样显示的强调）',
-    noHandRolled(clipsSection, fragList, homeOverview), true)
-  // 「丢掉多少空隙」的外沿必须取 max(end)：段**可以互相重叠**（项目 12 那条就是
-  // 1625.7–1653.8 包着 1632–1643），写成"排序后最后一段的 end"会少算 11s 且不报错 ——
-  // 本轮就这么错过一次，是手算才发现的（探针里那份独立实现当时抄了同一条公式，两边一起错）。
+  const titles = (ov) => (ov.match(/:title="rangesHint\(it\.ranges\)"/g) || []).length === 1
+  const railTitle = (rail, wb) => /:title="rangesHint\(r\.ranges\)"/.test(rail) && /ranges: segs > 1 \? c\.meta\.ranges : \[\]/.test(wb)
   const gapSpan = (s) =>
     s.includes('const span = Math.max(...rs.map((r) => r.end)) - Math.min(...rs.map((r) => r.start))')
+  check('㉘ 区间文案只有一个出口（utils 的六个函数齐备）', formatter(utils), true)
+  check('㉘ 切片页两种卡片都有可见区间行（各段起–止 + 段号）', cardRow(clipsSection), true)
+  check('㉘ 首页总览的 title 走同一个出口', titles(homeOverview), true)
+  check('㉘ 精修 rail「N 段」chip 的 title 走 rangesHint（clipRow 带 ranges）', railTitle(polishRail, polishWorkbenchJs), true)
+  check('㉘ 不再有手拼的区间文案（`**` 那种会原样显示的强调）',
+    !/\*\*分段剪/.test(clipsSection + homeOverview), true)
   check('㉘ 空隙外沿取 max(end) − min(start)（重叠段不许少算）', gapSpan(utils), true)
-
   const MUT28 = [
     ['区间判据放宽（单段也当复合片段渲染）', utils,
       (s) => s.replace('  return out.length > 1 ? out : []', '  return out'), formatter],
@@ -1784,39 +1310,28 @@ console.log('\n㉘ 复合片段的「各段源区间」（可见 + 单一出口�
     ['未剪切事件卡片不再给 `ranges`（看不出"将切哪几段"）', clipsSection,
       (s) => s.replace('ranges: compoundRanges(ev),', ''), cardRow],
     ['首页总览退回只给段数（区间又看不见了）', homeOverview,
-      (s) => s.replace(':title="rangesHint(it.ranges)"', ':title="it.segments + \' 段\'"'), (m) => titles(fragList, m)],
-    ['精修片段条退回手拼文案', fragList,
-      (s) => s.replace(':title="rangesHint(r.ranges)"',
-        `:title="'多段片段：由 ' + r.segments + ' 段源区间**分段剪、合并输出**'"`),
-      (m) => noHandRolled(clipsSection, m, homeOverview)],
+      (s) => s.replace(':title="rangesHint(it.ranges)"', ':title="it.segments + \' 段\'"'), titles],
+    ['精修 rail 的「N 段」chip 丢掉 rangesHint title', polishRail,
+      (s) => s.replace(' :title="rangesHint(r.ranges)"', ''), (m) => railTitle(m, polishWorkbenchJs)],
+    ['clipRow 不再带 ranges（rail 的 title 无从拼）', polishWorkbenchJs,
+      (s) => s.replace('      ranges: segs > 1 ? c.meta.ranges : [],\n', ''), (m) => railTitle(polishRail, m)],
     ['空隙外沿退回"最后一段的 end"（重叠段少算）', utils,
       (s) => s.replace('const span = Math.max(...rs.map((r) => r.end)) - Math.min(...rs.map((r) => r.start))',
-        'const span = rs[rs.length - 1].end - rs[0].start'), gapSpan]
+        'const span = rs[rs.length - 1].end - rs[0].start'), gapSpan],
   ]
-  for (const [what, src, mutate, still] of MUT28) {
-    const m = mutate(src)
-    check(`[变异] ㉘ ${what} → 源码确实被改了`, m !== src, true)
-    check(`[变异] ㉘ ${what} → 判据翻面`, still(m), false)
+  for (const [what, src2, mutate, still] of MUT28) {
+    const m = mutate(src2)
+    check('[变异] ㉘ ' + what + ' → 源码确实被改了', m !== src2, true)
+    check('[变异] ㉘ ' + what + ' → 判据翻面', still(m), false)
   }
 }
 
-// ── ㉙ 重叠的段必须**并成一段**（不然同一段内容会被剪两遍）──
-//
-// 现场（项目 12 手工标的那条 4 段片段）：`1625.7–1653.8` 里套着 `1632.0–1643.0` ——
-// Cutter 按 `cut_ranges()` 逐段剪再拼，`clip.mp4` = 158.3s = **四段之和**（其中 11s 是重复的），
-// 而 `duration` / 卡片上的「内容时长」也按各段之和多报一遍 —— 两处一起错，界面上看不出来。
-// 手工标段时两行本来就可以互相压住，所以这条要**三处**都钉住：
-//   ① core 的 `merge_overlapping_ranges`（唯一一份并段逻辑，`normalize_ranges` 也走它）；
-//   ② 写侧 `create-event` 真的调它（不然手工那条路照旧落盘重叠）；
-//   ③ 预处理页**先告诉用户**（`.seg-overlap` 警告 + 总时长按并集算，别 158s/147s 两边对不上）。
-console.log('\n㉙ 重叠的段并成一段（核心 + 写侧 + 预处理页提示）')
+
+// ── ㉙ 重叠的段必须并成一段（S5 改写：预处理页 → ManualSlice；core/写侧不变）──
+console.log('\n㉙ 重叠的段并成一段（核心 + 写侧 + 切片页提示）')
 {
   const coreTypes = await read('crates/yekitrim-core/src/types/mod.rs')
   const projectData = await read('crates/yekitrim-server/src/api/project_data')
-  const prepareView = await read('webui/src/views/PrepareView.vue')
-
-  // ⚠️ 判据只认 `next.start <= last.end`：放宽成"有内容的空隙也并"会把
-  //    "分段剪、中间别的话题丢掉"的表达整条毁掉（那是 `merge_group` 的语义）。
   const coreMerge = (s) =>
     s.includes('pub fn merge_overlapping_ranges(ranges: &mut Vec<EventRange>) {')
     && s.includes('        merge_overlapping_ranges(&mut self.ranges);')
@@ -1828,12 +1343,10 @@ console.log('\n㉙ 重叠的段并成一段（核心 + 写侧 + 预处理页提�
     && s.includes('if (rs[k].start <= rs[k - 1].end + 1e-6) out.push(rs[k].i + 1)')
     && s.includes('v-if="sliceOverlaps.length"')
     && s.includes('class="seg-overlap"')
-    && s.includes('if (r.start <= lastEnd) {') // sliceTotal 也按并集求和
-
+    && s.includes('if (r.start <= lastEnd) {')
   check('㉙ core 只有一份并段逻辑（`normalize_ranges` 走它，只并相接/重叠）', coreMerge(coreTypes), true)
   check('㉙ 写侧 create-event 真的调了它（手工那条路不再落盘重叠）', writeSide(projectData), true)
-  check('㉙ 预处理页会提示重叠 + 总时长按并集算', prepareUi(prepareView), true)
-
+  check('㉙ 切片页会提示重叠 + 总时长按并集算（ManualSlice）', prepareUi(manualSlice), true)
   const MUT29 = [
     ['并段判据放宽（把"有内容的空隙"也并了 —— 分段剪的语义没了）', coreTypes,
       (s) => s.replace('Some(last) if r.start <= last.end + 1e-6 => {',
@@ -1842,31 +1355,19 @@ console.log('\n㉙ 重叠的段并成一段（核心 + 写侧 + 预处理页提�
       (s) => s.replace('        merge_overlapping_ranges(&mut self.ranges);', ''), coreMerge],
     ['写侧不再并（手工标的重叠照旧剪两遍）', projectData,
       (s) => s.replace('    yekitrim_core::types::merge_overlapping_ranges(&mut ranges);', ''), writeSide],
-    ['预处理页不再提示重叠', prepareView,
+    ['切片页不再提示重叠', manualSlice,
       (s) => s.replace('v-if="sliceOverlaps.length"', 'v-if="false"'), prepareUi],
-    ['总时长退回"各段直接相加"（与剪出来的长度对不上）', prepareView,
-      (s) => s.replace('    if (r.start <= lastEnd) {', '    if (false) {'), prepareUi]
+    ['总时长退回"各段直接相加"（与剪出来的长度对不上）', manualSlice,
+      (s) => s.replace('    if (r.start <= lastEnd) {', '    if (false) {'), prepareUi],
   ]
-  for (const [what, src, mutate, still] of MUT29) {
-    const m = mutate(src)
-    check(`[变异] ㉙ ${what} → 源码确实被改了`, m !== src, true)
-    check(`[变异] ㉙ ${what} → 判据翻面`, still(m), false)
+  for (const [what, src2, mutate, still] of MUT29) {
+    const m = mutate(src2)
+    check('[变异] ㉙ ' + what + ' → 源码确实被改了', m !== src2, true)
+    check('[变异] ㉙ ' + what + ' → 判据翻面', still(m), false)
   }
 }
 
-// ── ㉚ 首页切片总览的搜索：**按需拉取** + 弹幕正文要摘 ASS 覆写标签 ──
-//
-// 用户口径（2026-10-06）：「需要一个功能，在切片总览上显示搜索框，可以关键词查找，
-// 关键词可以锁到标题，字幕，弹幕。」
-//
-// 两条都对应真踩过的坑：
-//  ① **按需**：标题在缓存里（零请求），字幕/弹幕在项目文件里（实测每项目 170~226 KB 转写 +
-//     4~72 KB 弹幕）。进首页就全量拉 = 凭空搬 2~3 MB / 24 个请求。所以判据钉的是
-//     "**勾了才拉**"：`ensureText` 必须在勾选回调与 data 装载之后才被调用，
-//     并且**带 `wantSub`/`wantDm` 门**（否则勾一个会把另一桶也拉了）。
-//  ② **摘要标签**：弹幕每一条都带 `{\move(1970,0,-50,0)}` / `{\pos(960,1040)}` 这类 ASS 覆写标签
-//     （解析层有意保留，渲染要按它摆位）。不摘掉：卡片上显示标签串，且搜 `move`/`pos`
-//     **命中每一条弹幕**。摘标签只能在 `utils.js::dmPlain` 一处（别在两处各写一份正则）。
+
 console.log('\n㉚ 切片总览搜索（按需拉取 + 弹幕正文可读化）')
 {
   const utils = await read('webui/src/utils.js')
@@ -1908,6 +1409,8 @@ console.log('\n㉚ 切片总览搜索（按需拉取 + 弹幕正文可读化）'
     check(`[变异] ㉚ ${what} → 判据翻面`, still(m), false)
   }
 }
+
+// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // ㉛ **控件契约**（2026-10-15，P2）—— "加字段 = 改词汇表一行"这句话的判据
@@ -2273,7 +1776,8 @@ console.log('\n㉚ 切片总览搜索（按需拉取 + 弹幕正文可读化）'
 //    ⚠️ 注册名必须与样例的 `fontFamily` **同源**（都是内部族名）：注册库 id 而 CSS 用族名
 //    等于没注册 —— 同一个坑在精修预览那边也踩过（DOM 用原值、FontFace 用真族名）。
 {
-  const ml = await read('webui/src/components/MediaLibrary.vue')
+  // S4：素材库从 components/MediaLibrary.vue 拆成 stages/polish/AssetLibrary.vue（首页入口已撤）。
+  const ml = await read('webui/src/stages/polish/AssetLibrary.vue')
   check('㊳ 字体库页给库里每支注册 FontFace（否则样例全是系统字体）',
     /ensureFontFace\s*\(/.test(ml), true)
   check('㊳ 注册名与样例的 fontFamily 同源（族名），不是库 id',
@@ -2286,25 +1790,27 @@ console.log('\n㉚ 切片总览搜索（按需拉取 + 弹幕正文可读化）'
   }
 }
 
-// ㊴ **字体注册名必须与 CSS 用的名字同源**（2026-10-16，与 ㊳ 同一类）。
+
+// ㊴ **字体注册名必须与 CSS 用的名字同源**（S5 改写：旧 PolishView → usePolishWorkbench）
 //
 //    精修页有两套名字：`[style.*].font` 存的是**库 id**、而 `.cap`/`.dm` 的 `font-family` 用的是
 //    `fontFamilyFor` 换出来的**内部族名**。注册 FontFace 时用错名字 ⇒ 面名与 CSS 对不上 ⇒
 //    浏览器**静默回退系统字体**（"换字体没反应"，字号/位置/颜色全对）。
-//    实测踩过两次：换字体回调里注册的是 id；首屏则**根本没人注册**（`ensureProjectFonts` 只在
-//    底座模式下跑）。
+//    旧页的两个锚点（换字体回调里的 faceName / 首屏 registerPreviewFonts）已随 PolishView 删除；
+//    新页由 usePolishWorkbench 的 watch([fonts, subtitleFont, danmakuFont, fontEmoji]) 统一注册。
 {
-  const pv = await read('webui/src/views/PolishView.vue')
-  check('㊴ 换字体回调里注册用的是 fontFamilyFor（族名）而不是原值',
-    /const faceName = fontFamilyFor\(fonts\.value, next\)/.test(pv), true)
-  check('㊴ 首屏也注册当前字幕/弹幕/emoji 字体（不开底座时否则没人注册）',
-    /registerPreviewFonts\(\)/.test(pv) && /watch\(\[fonts, subtitleFont, danmakuFont, fontEmoji\]/.test(pv), true)
+  const pv = polishWorkbenchJs
+  check('㊴ 字体注册走 fontFamilyFor 映射后的族名（不是库 id）',
+    /const fam = fontFamilyFor\(fonts\.value, v\)/.test(pv)
+      && /await ensureFontFace\(pid\.value, dir\.value, fam,/.test(pv), true)
+  check('㊴ 首屏也注册当前字幕/弹幕/emoji 字体（watch immediate）',
+    /registerPreviewFonts\(\)/.test(pv)
+      && /watch\(\[fonts, subtitleFont, danmakuFont, fontEmoji\], \(\) => \{ registerPreviewFonts\(\) \}, \{ immediate: true \}\)/.test(pv), true)
   {
-    // 变异：把注册名换回原值 ⇒ 第一条翻面。
-    // ⚠️ **必须 `replaceAll`**：这行在两个回调里各出现一次（字幕 / 弹幕），`replace` 只替一处
-    //    ⇒ 另一处仍然是对的 ⇒ 变异等于没改（第一版就是这样，判据当场报"实得 true 期望 false"）。
-    const bad = pv.replaceAll('const faceName = fontFamilyFor(fonts.value, next)', 'const faceName = next')
-    check('㊴ [变异] 注册名换回原值 ⇒ 判据翻面', /const faceName = fontFamilyFor\(fonts\.value, next\)/.test(bad), false)
+    const bad = pv.replace('const fam = fontFamilyFor(fonts.value, v)', 'const fam = v')
+    check('㊴ [变异] 注册名换回原值 ⇒ 判据翻面', /const fam = fontFamilyFor\(fonts\.value, v\)/.test(bad), false)
+    const bad2 = pv.replace('watch([fonts, subtitleFont, danmakuFont, fontEmoji], () => { registerPreviewFonts() }, { immediate: true })', '')
+    check('㊴ [变异] 首屏 watch 摘掉 ⇒ 判据翻面', /watch\(\[fonts, subtitleFont, danmakuFont, fontEmoji\]/.test(bad2), false)
   }
 }
 
@@ -2318,7 +1824,7 @@ console.log('\n㉚ 切片总览搜索（按需拉取 + 弹幕正文可读化）'
 //    ⚠️ 变异锚点刻意**不含引号**（`+ (subFontFamily.value ?` 这种）：第一版拿一整段带引号的
 //       源码当锚点，拼进 emitted JS 之后引号互相咬合、整个门禁**语法错误跑不起来**。
 {
-  const preview = await read('webui/src/components/PolishPreview.vue')
+  const preview = await readPreview()
   const engineSrc = await read('webui/src/polish/engine.js')
   const capUsesMapped = preview.includes('+ (subFontFamily.value ?')
   const capHasSpec = preview.includes('const capFontSpec = computed(')
@@ -2347,7 +1853,7 @@ console.log('\n㉚ 切片总览搜索（按需拉取 + 弹幕正文可读化）'
 //    `strokePx` / `stroke` 都是**全宽**（ASS 的 `Outline` 才是半宽，见 `check-text-style` ③）⇒
 //    "等宽"判据就是：环的内宽参数必须与同一层的第一层内宽参数**同一个表达式**。
 {
-  const preview = await read('webui/src/components/PolishPreview.vue')
+  const preview = await readPreview()
   check('㊶ 元素层的白环按元素自己的 strokePx 算（不许复用字幕那份 outerRing）',
     /outerRing: outerRingShadow\(subStyle\.value\.outer_stroke, e\.style\?\.strokePx/.test(preview) &&
     /\.\.\.\(tx\.outerRing \? \{ textShadow: tx\.outerRing \} : \{\}\)/.test(preview), true)

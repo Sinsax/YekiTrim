@@ -64,7 +64,7 @@ import { computed, ref } from 'vue'
 import { STEPS, stageInfo } from '../../utils'
 import { useCollapseTransition } from '../../composables/collapseTransition'
 import { humanBytes, sourceBadge, sourceLabel } from '../../stores/project'
-import { cacheOf, polishedCountOf, uncutEventsOf } from '../../stores/workbench'
+import { summaryDetailOf } from '../../stores/workbench'
 
 const props = defineProps({
   p: { type: Object, required: true },
@@ -84,11 +84,8 @@ const treeTransition = useCollapseTransition()
 /** `aria-controls` 要指向真实的容器 id；一个侧栏里可能同时展开多个项目，必须带 pid 去重 */
 const stepsId = computed(() => `proj-steps-${props.p.id}`)
 
-const detail = computed(() => {
-  const c = cacheOf(props.p.id)
-  if (!c.status) return null
-  return { clips: c.clips, uncutEvents: uncutEventsOf(props.p.id), polishedCount: polishedCountOf(props.p.id) }
-})
+/** 侧栏只吃 `stageInfo()` 的 detail 形状（计数）；阶段 manifest 由各阶段 composable 自读（S5b）。 */
+const detail = computed(() => summaryDetailOf(props.p.id))
 
 const info = computed(() => stageInfo(props.p, detail.value))
 const progress = computed(() => info.value.progress)

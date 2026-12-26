@@ -556,7 +556,7 @@ try {
   // ⚠️ "函数写好、没人调"是本仓的头号事故形态（这次 `charTransformAt`
   //    导出了整整一段时间没人 import，就是它）。⇒ 静态查一遍消费点。
   {
-    const pv = fs.readFileSync(PREVIEW, 'utf8')
+    const pv = fs.readFileSync(PREVIEW, 'utf8') + '\n' + ['PreviewStickerLayer.vue','PreviewTextLayer.vue','PreviewCaptionLayer.vue'].map((n) => fs.readFileSync(path.join(ROOT, 'webui', 'src', 'components', 'polish', 'preview', n), 'utf8')).join('\n')
     // 只对**真标记**断言（剥注释），理由与 `check-anim-dropdown.mjs` 同：
     // "我把逐字加上去了"这句话本身必须写在注释里。
     const pvMarkup = pv.replace(/<!--[\s\S]*?-->/g, '')
@@ -794,7 +794,7 @@ try {
   //
   // ⚠️ 判据必须盯**组件真读没读**，不能只盯 engine 有没有给 —— 给了没人读 = 白给。
   {
-    const pv = fs.readFileSync(PREVIEW, 'utf8')
+    const pv = fs.readFileSync(PREVIEW, 'utf8') + '\n' + ['PreviewStickerLayer.vue','PreviewTextLayer.vue','PreviewCaptionLayer.vue'].map((n) => fs.readFileSync(path.join(ROOT, 'webui', 'src', 'components', 'polish', 'preview', n), 'utf8')).join('\n')
     // 只对**真标记/真代码**断言（剥注释）：上面"这里曾漏读 vertical"那句话
     // 本身就会含 `vertical` 字样，不剥会把说明当成实现。
     const pvCode = pv.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
@@ -937,7 +937,7 @@ try {
   // ⚠ 判据跑的是**从 `.vue` 里抽出来的真函数**（不复刻一份
   //    —— 复刻的那份会与被测的那份一起漂）。
   {
-    const pvSrc = fs.readFileSync(PREVIEW, 'utf8')
+    const pvSrc = fs.readFileSync(PREVIEW, 'utf8') + '\n' + ['PreviewStickerLayer.vue','PreviewTextLayer.vue','PreviewCaptionLayer.vue'].map((n) => fs.readFileSync(path.join(ROOT, 'webui', 'src', 'components', 'polish', 'preview', n), 'utf8')).join('\n')
     const m = pvSrc.match(/const ELEMENT_EDGE_MARGIN_PCT = 6[\s\S]*?function textPosTopPct\(e\) \{[\s\S]*?\n\}/)
     ok(!!m, '⑤-bis 从 `PolishPreview.vue` 抽不到 `textPosTopPct`（源码形状变了？）')
     if (m) {

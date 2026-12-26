@@ -26,14 +26,14 @@
 //      node scripts/check-dom-camera-parity.mjs --mutate   # 变异自证
 
 import { readFileSync, existsSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { dirname, join } from 'node:path'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const MUTATE = process.argv.includes('--mutate')
 
 const PKG = process.env.DHAMPIR_PKG
-  || 'F:/Sinsa/Code/Dhampir/dist/dhampir-0.4.0+901bb6a/preview/pkg'
+  || join(root, '..', 'Dhampir', 'crates', 'dhampir-wasm', 'www', 'pkg')
 const DOC = join(root, '.workbuddy', 'yekitrim-handover', 'final.doc.json')
 
 let failures = 0
@@ -47,7 +47,7 @@ if (!existsSync(DOC) || !existsSync(PKG + '/dhampir_wasm.js')) {
   process.exit(0)
 }
 
-const mod = await import('file:///' + PKG + '/dhampir_wasm.js')
+const mod = await import(pathToFileURL(join(PKG, 'dhampir_wasm.js')).href)
 await mod.default({ module_or_path: readFileSync(PKG + '/dhampir_wasm_bg.wasm') })
 const eng = await import('file:///' + join(root, 'webui', 'src', 'polish', 'engine.js').replace(/\\/g, '/'))
 const shell = JSON.parse(readFileSync(DOC, 'utf8'))
@@ -55,7 +55,7 @@ const shell = JSON.parse(readFileSync(DOC, 'utf8'))
 /** 受控工程：一个视频层，scale 恒定 = 给定值（模拟"这一档的默认倍率"）。 */
 function makeProject(scale) {
   return {
-    project_schema: 1,
+    project_schema: 2,
     meta: shell.meta,
     assets: shell.assets,
     timeline: {
@@ -76,7 +76,6 @@ function makeProject(scale) {
         }]
       }]
     },
-    view: shell.view,
     render_hints: shell.render_hints
   }
 }

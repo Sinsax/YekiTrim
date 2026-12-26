@@ -850,8 +850,8 @@ fn dhampir_version_key(dir_name: &str) -> Vec<u64> {
 /// `tests::pins_dhampir_contract_floor_with_polish` 这条文本钉子互防漂移。
 /// 语义见 dhampir.rs：**下界不是期望值**（底座可以更新，不能更旧）；
 /// 行缺失 = 未知不拦（dev 树产物可能没有全字段，底座自己在出片时会兜底）。
-const MIN_DHAMPIR_PROJECT_SCHEMA: u32 = 1;
-const MIN_DHAMPIR_HOST_API: u32 = 6;
+const MIN_DHAMPIR_PROJECT_SCHEMA: u32 = 2;
+const MIN_DHAMPIR_HOST_API: u32 = 9;
 
 /// 对照 `VERSION` 文本算契约下界问题（纯函数，与 dhampir.rs::contract_floor_problems 同判据）。
 fn dhampir_contract_floor_problems(version_text: &str) -> Vec<String> {
@@ -1828,18 +1828,18 @@ mod tests {
     /// 低于下限报（两条独立）、等于/高于不报、行缺失与垃圾值当"未知"不报。
     #[test]
     fn dhampir_contract_floor_matches_polish_semantics() {
-        let below = dhampir_contract_floor_problems("project_schema=1\nhost_api=5");
+        let below = dhampir_contract_floor_problems("project_schema=2\nhost_api=5");
         assert_eq!(below.len(), 1, "host_api=5 低于下限要报");
         assert!(below[0].contains("host_api=5"), "{}", below[0]);
-        let schema_old = dhampir_contract_floor_problems("project_schema=0\nhost_api=7");
+        let schema_old = dhampir_contract_floor_problems("project_schema=0\nhost_api=9");
         assert_eq!(schema_old.len(), 1, "project_schema=0 低于下限要报");
         assert!(schema_old[0].contains("project_schema"), "{}", schema_old[0]);
         assert!(
-            dhampir_contract_floor_problems("project_schema=1\nhost_api=6\nversion=0.1.0").is_empty(),
+            dhampir_contract_floor_problems("project_schema=2\nhost_api=9\nversion=0.1.0").is_empty(),
             "等于下限不拦（下界语义）"
         );
         assert!(
-            dhampir_contract_floor_problems("project_schema=1\ngit=test").is_empty(),
+            dhampir_contract_floor_problems("project_schema=2\ngit=test").is_empty(),
             "缺 host_api 行（dev 树产物）= 未知，不拦"
         );
         assert!(

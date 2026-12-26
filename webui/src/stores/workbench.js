@@ -1,10 +1,10 @@
-// 工作台全局状态：项目列表 + 侧栏（展开/过滤）+ 每项目数据缓存。
+// 工作台全局状态：项目列表 + 侧栏（展开/过滤）+ 每项目最小摘要。
 //
-// 设计（对齐 docs/plan/webui-workbench-redesign.md §4）：
+// 设计（对齐 docs/plan/stage-workbench-redesign-2026-12-25.md §5.2）：
 // - 列表来自 `GET /api/projects`（只含本人项目）；
-// - 侧栏节点的精确计数（待切/精修进度）来自 `useProjectStore(pid)` 的缓存，
-//   没加载过的项目只按 `stage/has_clips` 粗粒度显示，不为了徽标打一堆请求；
-// - 任务完成后由 `composables/useJobs.js` 的失效矩阵触发 invalidate。
+// - 侧栏 / 首页只要**计数摘要**（`wb.summaries`）——不存 events/clips/polishMap 这些
+//   阶段 manifest；三个阶段的 composable 各自读自己的 manifest；
+// - 任务完成后 App.vue 只刷新项目列表与这份摘要（不再全量 invalidate 阶段数据）。
 import { computed, reactive } from 'vue'
 import { api } from '../api/client'
 import { projectData } from '../api/projectData'
@@ -40,8 +40,8 @@ export const wb = reactive({
   filter: '',
   expanded: readExpanded(),
   last: readLast(),
-  /** pid → per-project 数据缓存（status/events/clips/polishMap） */
-  cache: {}
+  /** pid → 项目列表 / 首页统计需要的最小摘要（只有计数，不含阶段 manifest） */
+  summaries: {}
 })
 
 /** 正在飞的那次请求。**单飞（single-flight）**：这个接口对每个项目都要读
@@ -138,94 +138,110 @@ export function lastPath() {
   return '/workbench'
 }
 
-// ---- per-project 数据缓存 ----
+// ---- per-project 最小摘要（侧栏 / 首页统计用）----
+//
+// ⚠️ 只存**计数**：status / events / clips / polishMap 的原文是各阶段 manifest，
+// 由 `stages/{prepare,slices,polish}` 的 composable 自读（S5b 拆掉了 wb.cache 的四阶段聚合）。
+// 读失败保留旧摘要（读失败 ≠ 0 个片段），原因记在 `error` 上。
 
-export function cacheOf(pid) {
+function blankSummary() {
+  return {
+    loaded: false,   // 至少成功拿到过一次项目状态（旧 cache.status 的「已加载」语义）
+    loading: false,
+    stale: false,    // 在飞时又被要求刷新 → 这一轮落地后立刻再拉一轮
+    error: '',
+    clips: 0,        // 片段总数
+    uncut: 0,        // 未切事件数（utils.uncutEventsOf 同一判据）
+    polished: 0,     // 已出片（rendered）的片段数
+    exported: 0      // 已出片或出过封面的片段数（rendered || cover）
+  }
+}
+
+export function summaryOf(pid) {
   const key = String(pid)
-  if (!wb.cache[key]) {
-    wb.cache[key] = { status: null, events: [], clips: [], polishMap: {}, loading: false, error: '' }
-  }
-  return wb.cache[key]
-}
-
-/** 并行的 status+events+clips+polish（合并原先分散在三个视图里的重复聚合）。
- *
- *  在飞时返回同一个 promise（单飞），但要记 `stale`：任务结束时 `invalidate()` 撞上
- *  一个**任务前**发出的请求，那个响应会把旧数据写回缓存 —— 没有这个标记，
- *  页面就永远停在任务前的状态（网络盘上这几个请求要跑好几秒，撞上的概率不低）。 */
-export async function loadProjectData(pid, { force = false } = {}) {
-  const c = cacheOf(pid)
-  if (c.loading) {
-    if (force) c.stale = true
-    return c
-  }
-  if (!force && c.status) return c
-  c.loading = true
-  c.stale = false
-  c.error = ''
-  // 四条各自记录失败原因；**失败的那一条不覆盖已有数据**（读失败 ≠ 空态）。
-  // 以前 events/clips/polish 都 .catch(() => []) —— 读失败被静默写成空数组，
-  // 侧栏「已切 N · 待切 M」与首页切片总览会一起显示成 0，看起来像产物丢了。
-  let failed = ''
-  const noteFail = (what, e) => { failed = failed || (what + '：' + (e?.message || '读取失败')) }
-  const [status, events, clips, polish] = await Promise.all([
-    projectData.status(pid, '读取项目状态').catch((e) => { noteFail('状态', e); return null }),
-    projectData.events(pid, '读取事件列表').catch((e) => { noteFail('事件', e); return null }),
-    projectData.clips(pid, '读取切片列表').catch((e) => { noteFail('片段', e); return null }),
-    projectData.polishMap(pid, '读取精修状态').catch((e) => { noteFail('精修', e); return null })
-  ])
-  if (status) c.status = status
-  if (events) c.events = events.events || []
-  if (clips) c.clips = Array.isArray(clips) ? clips : []
-  if (polish) {
-    const m = {}
-    polish.forEach((p) => { m[p.dir] = p })
-    c.polishMap = m
-  }
-  c.error = failed
-  c.loading = false
-  // 期间被 invalidate 过 → 这一份已经过期，立刻再拉一轮（避免"刷新了但界面还是旧的"）
-  if (c.stale) {
-    c.stale = false
-    return loadProjectData(pid, { force: true })
-  }
-  return c
-}
-
-export function invalidate(pid, ...keys) {
-  const c = cacheOf(pid)
-  // 正在飞的那一轮取的是**失效前**的数据：标记一下，让它落地后自己再拉一轮
-  if (c.loading) c.stale = true
-  const list = keys.length ? keys : ['status', 'events', 'clips', 'polishMap']
-  for (const k of list) {
-    if (k === 'polishMap') c.polishMap = {}
-    else if (k === 'clips') c.clips = []
-    else if (k === 'events') c.events = []
-    else if (k === 'status') c.status = null
-  }
+  if (!wb.summaries[key]) wb.summaries[key] = blankSummary()
+  return wb.summaries[key]
 }
 
 /**
- * 未剪切事件 = 缓存里**没有"属于自己的"片段**的事件。
- *
- * ⚠️ 判据**只有一份**：`utils.js::uncutEventsOf(events, clips)`（= 服务端
- * `cutting::foreign_clip_conflict` 的前端口径，认 `ev.clip_dir` / 标题 / 原片区间 IoU）。
- * 这里以前自己按 `clip-<rank>` 拼目录名猜归属 —— 只要目录名不是 rank（新的稳定 `clip_dir`）
- * 或重新检测后序号错位，侧栏「待切 N」就会把**已经剪完**的事件继续算成未切。
- * 回归断言（node，demo 数据）：clip_dir 与 rank 不同的片段必须判为已剪；
- * 委托 utils 版后两条路径（侧栏 / 切片页）逐条一致。
+ * `stageInfo(project, detail)` 的 detail 只读 `.clips.length` / `.uncutEvents.length` /
+ * `.polishedCount`。摘要只有计数，这里给只读的 length 形状 —— 别把阶段数组搬回共享层。
  */
-export function uncutEventsOf(pid) {
-  const c = cacheOf(pid)
-  return uncutEventsBetween(c.events || [], c.clips || [])
+export function summaryDetailOf(pid) {
+  const s = summaryOf(pid)
+  if (!s.loaded) return null
+  return { clips: { length: s.clips }, uncutEvents: { length: s.uncut }, polishedCount: s.polished }
 }
 
-/** 已出片（`rendered`）的片段数 —— 喂给侧栏/阶段徽标的「精修 N/M」。
- *  只认 `rendered`（视频），不含只有封面的：那个比例问的是"这条片段渲完了没"。
- *  注意它与卡片上那枚「已导出」chip 的口径**不同**（chip 是 `rendered || cover`）。 */
-export function polishedCountOf(pid) {
-  const c = cacheOf(pid)
-  return Object.values(c.polishMap || {}).filter((p) => p.rendered).length
+const summaryInflight = new Map()
+
+/**
+ * 拉一份项目摘要（**单飞**：同 pid 在飞时共享同一个 promise）。
+ *
+ *  - `force` 时即使已加载也重拉；在飞时撞上 force → 标 `stale`，这一轮落地后再补一轮
+ *    （任务结束撞上在飞请求时，旧响应不能盖掉新状态）；
+ *  - 四条请求各自记失败：失败的那一条**不覆盖已有计数**（读失败 ≠ 空态）；
+ *  - 不是 force 且已加载 → 直接用摘要（侧栏 / 首页不要为徽标反复打请求）。
+ */
+export async function loadProjectSummary(pid, { force = false } = {}) {
+  const key = String(pid)
+  const s = summaryOf(key)
+  if (s.loading) {
+    if (force) s.stale = true
+    return summaryInflight.get(key) || s
+  }
+  if (!force && s.loaded) return s
+
+  s.loading = true
+  s.stale = false
+  s.error = ''
+  let failed = ''
+  const noteFail = (what, e) => { failed = failed || (what + '：' + (e?.message || '读取失败')) }
+
+  const run = (async () => {
+    const [status, events, clips, polish] = await Promise.all([
+      projectData.status(key, '读取项目状态').catch((e) => { noteFail('状态', e); return null }),
+      projectData.events(key, '读取事件列表').catch((e) => { noteFail('事件', e); return null }),
+      projectData.clips(key, '读取切片列表').catch((e) => { noteFail('片段', e); return null }),
+      projectData.polishMap(key, '读取精修状态').catch((e) => { noteFail('精修', e); return null })
+    ])
+    if (status) s.loaded = true
+    const ev = events ? (events.events || []) : null
+    const cl = Array.isArray(clips) ? clips : null
+    const pl = Array.isArray(polish) ? polish : null
+    if (cl) {
+      s.clips = cl.length
+      if (ev) s.uncut = uncutEventsBetween(ev, cl).length
+    }
+    if (pl) {
+      s.polished = pl.filter((p) => p.rendered).length
+      if (cl) {
+        const byDir = {}
+        pl.forEach((p) => { byDir[p.dir] = p })
+        s.exported = cl.filter((x) => {
+          const m = byDir[x.dir]
+          return !!(m && (m.rendered || m.cover))
+        }).length
+      }
+    }
+    s.error = failed
+    return s
+  })().catch((e) => {
+    s.error = failed || (e?.message || '读取项目摘要失败')
+    return s
+  }).finally(() => {
+    s.loading = false
+    summaryInflight.delete(key)
+  })
+
+  summaryInflight.set(key, run)
+  await run
+  // 期间被 force 过 → 这一轮已经过期，立刻再拉一轮（避免"刷新了但界面还是旧的"）
+  if (s.stale) {
+    s.stale = false
+    return loadProjectSummary(key, { force: true })
+  }
+  return s
 }
 
 /**
@@ -249,7 +265,7 @@ export async function removeProjectSource(pid) {
  * 丢掉某个项目的**前端本地痕迹**（项目已被移除时调，见 `removeProject`）。
  *
  * 服务器那边只删了一行登记，而前端有三处按 pid 存的东西会永远留着：
- * ① `wb.cache[pid]` —— per-pid 数据缓存（`loadProjectData` 命中非空 `status` 就直接返回，
+ * ① `wb.summaries[pid]` —— per-pid 摘要（`loadProjectSummary` 命中 `loaded` 就直接返回，
  *    是个不会自己过期的快照）；② `yekitrim.wb.expanded`；③ `yekitrim.wb.last`（`/` 的回落目标）。
  * ③ 目前靠 `lastPath()` 里的 `projectById` 守卫兜住才没炸，但那只是"看不见的错"，
  * 本地存储里一直躺着指向已移除项目的 pid。精修页还有一份 `yekitrim.polish.last.<pid>`。
@@ -260,7 +276,7 @@ export async function removeProjectSource(pid) {
 export function forgetProject(pid) {
   if (pid == null || pid === '') return
   const key = String(pid)
-  delete wb.cache[key]
+  delete wb.summaries[key]
   const i = wb.expanded.indexOf(key)
   if (i >= 0) {
     wb.expanded.splice(i, 1)

@@ -8,9 +8,8 @@
 //   2. 预览求值器 `webui/src/polish/engine.js`
 //      `stickerAnchor` → `clampSticker` → `stickersAt`
 //   3. 画布参数 SSOT `webui/src/polish/canvas.js`（`stickerScale/Size/Margin/FloatUp`）
-//   4. Rust GPU 路径 `yekitrim-render-core/src/timeline.rs::parse_sticker`（先钳中心再叠 y_off）
-//      —— 那份由 `cargo test -p yekitrim-render-core --lib` 覆盖，本脚本只管前三份 JS。
-//   5. 编辑入口 `webui/src/views/PolishView.vue`（落点是**草稿态**：进编辑 → 点选 → 保存/取消。
+//   4. 旧 Rust GPU 路径（timeline.rs）已删；本脚本只管现役 JS 实现。
+//   5. 编辑入口 `webui/src/stages/polish/usePolishWorkbench.js`（落点是**草稿态**：进编辑 → 点选 → 保存/取消。
 //      点选回调一旦直接落盘，"看一眼预览"就会改坏配置 —— 见 ⑧ 段）
 //
 // 两条口径（**不同键、不同基准，不要"统一"**）：
@@ -92,7 +91,6 @@ const html = await readFile(join(root, 'crates', 'yekitrim-polish', 'templates',
 const engineSrc = await readFile(join(root, 'webui', 'src', 'polish', 'engine.js'), 'utf8')
 const canvasSrc = await readFile(join(root, 'webui', 'src', 'polish', 'canvas.js'), 'utf8')
 const previewSrc = await readFile(join(root, 'webui', 'src', 'components', 'PolishPreview.vue'), 'utf8')
-const viewSrc = await readFile(join(root, 'webui', 'src', 'views', 'PolishView.vue'), 'utf8')
 
 // ── 断言脚手架 ────────────────────────────────────────────────────────────
 let failed = 0
@@ -321,47 +319,55 @@ if (brokenOrder) {
   const r = b.stickersAt(engIdx({ ...LAND, sticker: { position_mode: 'manual', position: '2% 2%' } }, {}), 1.5)[0]
   check('[engine·变异] 旧顺序被钳回边距 32（对照新顺序的 14）', near(r.y, 32), true)
 }
+// ── 7. 落点编辑 = 草稿态（S5 改写：旧 PolishView → usePolishWorkbench + PolishStageSettings）──────────
+console.log('\n⑦ 固定落点 = 草稿态：进入编辑 → 点选 → 保存/取消（不再"点哪儿存哪儿"）')
+const wbSrc = await readFile(join(root, 'webui', 'src', 'stages', 'polish', 'usePolishWorkbench.js'), 'utf8')
+const settingsSrc = await readFile(join(root, 'webui', 'src', 'stages', 'polish', 'PolishStageSettings.vue'), 'utf8')
+const workbenchSrc = await readFile(join(root, 'webui', 'src', 'stages', 'polish', 'PolishWorkbench.vue'), 'utf8')
+const editorHostSrc = await readFile(join(root, 'webui', 'src', 'stages', 'polish', 'EditorHost.vue'), 'utf8')
 
-// ── 7. 落点编辑 = 草稿态（⑧ 的钉子）────────────────────────────────────────
-console.log('\n⑧ 固定落点 = 草稿态：进入编辑 → 点选 → 保存/取消（不再"点哪儿存哪儿"）')
-const pickBody = extractFunction(viewSrc, 'onPointPick')
-const saveBody = extractFunction(viewSrc, 'savePointEdit')
-const startBody = extractFunction(viewSrc, 'startPointEdit')
-const cancelBody = extractFunction(viewSrc, 'cancelPointEdit')
-const toggleSelBody = extractFunction(viewSrc, 'toggleSelect')
+const pickBody = extractFunction(wbSrc, 'onPointPick')
+const saveBody = extractFunction(wbSrc, 'savePointEdit')
+const startBody = extractFunction(wbSrc, 'startPointEdit')
+const cancelBody = extractFunction(wbSrc, 'cancelPointEdit')
+const toggleSelBody = extractFunction(wbSrc, 'toggleSelect')
 
-// 常驻点选（旧行为）的判据：pointMode 只看 position_mode
-check('[view   ] pointMode 由编辑态门控（不是 manual 就常驻点选）',
-  /const pointMode = computed\(\(\) => pointEdit\.value && !selectRegion\.value\)/.test(viewSrc), true)
-// ★ 核心：点选回调里**不能有任何落盘**，只改草稿
-check('[view   ] 点选只写草稿', /draftPos\.value\s*=/.test(pickBody), true)
-check('[view   ] 点选不落盘（无 patchSticker / saveProjectPatch）',
+check('[wb     ] pointMode 由编辑态门控（不是 manual 就常驻点选）',
+  /const pointMode = computed\(\(\) => pointEdit\.value && !selectRegion\.value\)/.test(wbSrc), true)
+check('[wb     ] 点选只写草稿', /draftPos\.value\s*=/.test(pickBody), true)
+check('[wb     ] 点选不落盘（无 patchSticker / saveProjectPatch）',
   /patchSticker|saveProjectPatch/.test(pickBody), false)
-check('[view   ] 进入编辑用已保存值初始化草稿',
+check('[wb     ] 进入编辑用已保存值初始化草稿',
   /draftPos\.value = \{ \.\.\.stickerPos\.value \}/.test(startBody), true)
-check('[view   ] 保存落点写 [sticker] position', /patchSticker\(\{ position: fmtPos\(p\) \}\)/.test(saveBody), true)
-check('[view   ] 保存成功才退出编辑态（失败不丢草稿）', /if \(await patchSticker\(/.test(saveBody), true)
-check('[view   ] 取消丢弃草稿', /pointEdit\.value = false/.test(cancelBody), true)
+check('[wb     ] 保存落点写 [sticker] position', /patchSticker\(\{ position: fmtPos\(draftPos\.value\) \}\)/.test(saveBody), true)
+check('[wb     ] 保存成功才退出编辑态（失败不丢草稿）', /if \(await patchSticker\(/.test(saveBody), true)
+check('[wb     ] 取消丢弃草稿', /pointEdit\.value = false/.test(cancelBody), true)
 // 两个"在预览上取坐标"的模式必须互斥，否则两层抢指针
-check('[view   ] 进框选会丢弃点选草稿', /cancelPointEdit\(\)/.test(toggleSelBody), true)
-check('[view   ] 进点选编辑会退出框选', /selectRegion\.value = ''/.test(startBody), true)
+check('[wb     ] 进框选会丢弃点选草稿', /pointEdit\.value = false/.test(toggleSelBody), true)
+check('[wb     ] 进点选编辑会退出框选', /selectRegion\.value = ''/.test(startBody), true)
 // 模板里真的挂了保存/取消两颗按钮（否则草稿态无从退出）
-check('[view   ] 模板有「保存落点」按钮', /@click="savePointEdit"/.test(viewSrc), true)
-check('[view   ] 模板有「取消」按钮', /@click="cancelPointEdit"/.test(viewSrc), true)
+check('[settings] 模板有「保存落点」按钮', /@click="emit\('save-point-edit'\)"/.test(settingsSrc), true)
+check('[settings] 模板有「取消」按钮', /@click="emit\('cancel-point-edit'\)"/.test(settingsSrc), true)
 // 所见即所得：编辑态把草稿喂给预览（贴纸本身跟着动），不再显示"已保存那一版"
-check('[view   ] 预览在编辑态传草稿落点', /:point="pointEdit \? draftPos : stickerPos"/.test(viewSrc), true)
-check('[preview] 点选编辑态把草稿喂给索引', /if \(!props\.pointMode \|\| !props\.point \|\| !props\.config\) return props\.config/.test(previewSrc), true)
+check('[wb     ] 预览在编辑态传草稿落点',
+  /:point="draftPos"/.test(workbenchSrc) && /:point-mode="pointMode"/.test(workbenchSrc), true)
+check('[host   ] EditorHost 把 point/pointMode 透传给预览',
+  /:point="point"/.test(editorHostSrc) && /:point-mode="pointMode"/.test(editorHostSrc), true)
+check('[preview] 点选编辑态把草稿喂给索引',
+  /if \(!props\.pointMode \|\| !props\.point \|\| !props\.config\) return props\.config/.test(previewSrc), true)
 check('[preview] 只覆盖 _canvas.sticker.position（不动 position_mode）',
   /_canvas: \{ \.\.\.cv, sticker: \{ \.\.\.st, position: next \} \}/.test(previewSrc), true)
 
 // 自证有效：把点选回调改回「点哪儿存哪儿」，上面那条必须翻面
 const brokenPick = mutateAll(pickBody, [
-  ['draftPos\\.value = \\{ x, y \\}', `patchSticker({ position: x + '% ' + y + '%' })`],
-], '[view·变异] 点选回退成「点哪儿存哪儿」')
+  ['draftPos\\.value = \\{ x, y \\}', "patchSticker({ position: x + '% ' + y + '%' })"],
+], '[wb·变异] 点选回退成「点哪儿存哪儿」')
 if (brokenPick) {
-  check('[view·变异] 旧实现下「点选不落盘」这条会失败（本脚本能抓到）',
+  check('[wb·变异] 旧实现下「点选不落盘」这条会失败（本脚本能抓到）',
     /patchSticker|saveProjectPatch/.test(brokenPick), true)
 }
+check('[settings·变异] 摘掉保存落点按钮 ⇒ 判据翻面',
+  /@click="emit\('save-point-edit'\)"/.test(settingsSrc.replace("@click=\"emit('save-point-edit')\"", '')), false)
 
 console.log(failed ? `\n${failed} 项失败` : '\n全部通过')
 // ===== 转译器：**出片那条活路径**也必须钳安全区（2026-10-05 补）=====
@@ -425,7 +431,13 @@ if (camBody) {
   check("反解用的是 f.camera.ox/oy（与 transformOrigin 同源）",
     /oxPct: \(f\.camera\.ox \/ c\.W\) \* 100/.test(previewSrc), true);
   check("有底座值时用 baseCam.scale（出片同源）",
-    /base \? base\.scale : props\.selectMode \? 1 : f\.zoom/.test(previewSrc), true);
+    /const base = dhampirBaseCamera\.value[\s\S]{0,80}?const scale = \(base \? base\.scale : f\.zoom\) \* sway\.scale/.test(previewSrc), true);
+  // S5（H1）：底座的 transform.scale 是 zoom×FIT（绝对），DOM 的 <video> 已经 object-fit 过 ⇒
+  // 必须先剥掉 FIT 才能当 CSS scale 用；否则 720p 代理→1080 画布恒定放大 1.5×。
+  check("baseCam.scale 已剥掉 stage FIT（不把绝对缩放当相对 zoom）",
+    /stageFitFactor\(props\.config, cv\.value\)[\s\S]{0,200}?scale: t\.scale \/ fit/.test(previewSrc), true);
+  check("selectMode 下 pickCamera 直接返回 scale 1（画面被 videoStyle 复位）",
+    /if \(props\.selectMode\) return \{ scale: 1, oxPct/.test(previewSrc), true);
 }
 
 

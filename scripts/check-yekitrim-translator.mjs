@@ -512,8 +512,6 @@ function checkCurves(curves) {
   {
     const SAME_SHAPE = [
       ['参照模板 index.html', TEMPLATE, /fadeStart\s*=\s*dur\s*-\s*fadeOut/],
-      ['CPU 参考 timeline.rs', join(HERE, '..', 'crates', 'yekitrim-render-core', 'src', 'timeline.rs'),
-        /fade_start\s*=\s*dur\s*-\s*fade_out/],
       ['WebUI 预览 engine.js', join(HERE, '..', 'webui', 'src', 'polish', 'engine.js'),
         /fadeStart\s*=\s*dur\s*-\s*fadeOut/],
     ];
@@ -5274,7 +5272,7 @@ console.log(`✓ 本仓转译器的曲线：${total} 项检查全绿`);
 console.log('  钉住的是 back_out(3) 的过冲 / shake 的四级阶梯 / 手持的 2×4 正弦 / 贴纸四段相位');
 console.log('  贴纸口径：**窗口 = 事件时长 dur**（不溢出）、淡出在窗口内部（`dur - fadeOut -> dur`）——');
 console.log('  dur=1.0/fps=60 时最后一帧 opacity ≤ 0.1、出点那一帧已不可见（"出点没晚"）；');
-console.log('  并读四处源码（转译器 / 模板 / timeline.rs / engine.js）钉"同一条窗口 + 同一处淡出起点"');
+console.log('  并读三处源码（转译器 / 模板 / engine.js）钉"同一条窗口 + 同一处淡出起点"');
 
 const mappingChecks = checkMappings(translatorModule);
 const envelopeChecks = checkEnvelopeClamp(translatorModule);

@@ -257,7 +257,10 @@ ok(uniq.length === 1, '所有状态整块高度**完全一致**（不同的高�
    而「设为入点/设为出点」每颗 72px ⇒ 四颗 252px **折成两行**；两字标签每颗 48px ⇒ 四颗 204px 一行。
    ⚠️ 标签与行的 class 都从 TimelineEditor.vue 里**抽**（不在这里抄一份，免得改标签后判据失真）。 */
 {
+  // S6：属性面板模板在 TimelinePropsPanel —— 读父 + 子两份源码（同一套判据）。
   const TL = readFileSync(join(ROOT, 'webui', 'src', 'components', 'TimelineEditor.vue'), 'utf8')
+    + '\n' + readFileSync(join(ROOT, 'webui', 'src', 'components', 'polish', 'timeline', 'TimelinePropsPanel.vue'), 'utf8')
+    + '\n' + readFileSync(join(ROOT, 'webui', 'src', 'components', 'polish', 'timeline', 'TimelineLaneTracks.vue'), 'utf8')
   // ⚠️ 别拿 `<div class="row mt-6 gap-4">` 当锚点：**成片段**那一行也是这个 class（先出现）——
   //    锚点落在「入点」按钮的 @click 上，再往前找它所属的 row。
   const anchor = TL.indexOf('@click="setInPoint"')

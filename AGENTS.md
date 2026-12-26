@@ -113,6 +113,8 @@ yekitrim-render-core ←── yekitrim-polish ──┐
 | `webui-components` | `webui/src/components` | `webui/src/components/AGENTS.md` | 改组件之前 |
 | `webui-styles` | `webui/src/styles` | `webui/src/styles/AGENTS.md` | 改样式之前 |
 | `webui-polish` | `webui/src/polish` | `webui/src/polish/AGENTS.md` | 动精修预览共享模块之前 |
+| `webui-workbench` | `webui/src/workbench` | `webui/src/workbench/AGENTS.md` | 改阶段工作台外壳 / 页签 / 任务条之前 |
+| `webui-stages` | `webui/src/stages` | `webui/src/stages/AGENTS.md` | 改阶段工作台页面（S1 预处理）之前 |
 <!-- module-index:end -->
 
 ### 改代码协议（每一条都对应一次踩坑）

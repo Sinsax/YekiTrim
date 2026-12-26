@@ -279,7 +279,7 @@ function buildMapping(specs) {
       match: [/^crates\/yekitrim-render-core\//],
       scripts: pick(webuiAll, effect),
       cargo: [CARGO_RENDER_CORE, CARGO_CHECK],
-      why: 'overlay_stops 等色档算法与预览 / 成片三份实现同源（check-overlay 的第一条就是它），改这里前端守卫必须一起跑。',
+      why: 'render-core 是事件类型 / 时间线数学与老工程迁移类型；改这里要跑 render-core cargo 与相关前端对拍守卫。',
     },
     {
       name: 'core / llm crate（管线 / ASR / 检测 / 剪切 / 传输层）',

@@ -7,6 +7,12 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
+/// `overlay{overlay_type:"hue"}` 的缺省窗口（秒），读时迁移也用它归一化 `end`。
+///
+/// 老 `hue_shift` 的窗口是写死 0.95s；2026-10-20 并入 overlay 后窗口改由 `[time, end]` 决定，
+/// 读时迁移把 `end` 归一化成 `time + 0.95` ⇒ 曲线与老实现逐点相同。
+pub const HUE_WINDOW_SECS: f64 = 0.95;
+
 // ===== 时间轴分段 =====
 
 /// Segment 仅话题分组, 运镜由 Camera event 控制
@@ -1007,12 +1013,12 @@ impl HandheldSway {
 /// 所以跳帧求值、并行求值、seek 到任意时刻，结果都一样（与其余瞬时效应的窗口函数同一约定）。
 ///
 /// 四个低频正弦叠加：纵横位移各两路（主次频不成整数比，避免机械的钟摆感）+ 轻微倾斜 + 呼吸缩放。
-/// `amp` 是状态机给出的幅度 0~1（与景别同一段缓动窗口，见 `timeline::get_active_camera`）：
+/// `amp` 是状态机给出的幅度 0~1（与景别同一段缓动窗口，由调用方状态机提供）：
 /// 1 = 全幅摇摆，0 = 静止，中间值只在起停的 0.6s 过渡里出现。
 ///
 /// ⚠️ 改这里的常数必须同步 `templates/index.html::handheldSway` 与
 /// `webui/src/polish/engine.js::handheldSway`（后者由 `webui/scripts/check-handheld.mjs` 对拍，
-/// Rust↔JS 由 `timeline.rs` 的 `handheld_sway_matches_js_reference` 钉住）。
+/// Rust↔JS 由 `types.rs` 的 `handheld_sway_matches_js_reference` 钉住）。
 #[cfg(test)]
 mod camera_zoom_tests {
     use super::*;
@@ -1052,6 +1058,34 @@ pub fn handheld_sway(t: f64, amp: f64) -> HandheldSway {
         dy: (5.0 * (TAU * 0.59 * t + 0.9).sin() + 2.4 * (TAU * 1.13 * t + 2.4).sin()) * amp,
         rot: (0.32 * (TAU * 0.37 * t + 0.4).sin() + 0.16 * (TAU * 0.91 * t + 2.9).sin()) * amp,
         scale: 1.0 + 0.007 * (TAU * 0.53 * t + 1.1).sin() * amp,
+    }
+}
+
+#[cfg(test)]
+mod handheld_sway_tests {
+    #[test]
+    fn handheld_sway_matches_js_reference() {
+        let v = |t: f64, amp: f64| {
+            let s = super::handheld_sway(t, amp);
+            [s.dx, s.dy, s.rot, s.scale]
+        };
+        assert_eq!(v(3.7, 0.0), [0.0, 0.0, 0.0, 1.0]);
+        for (t, want) in [
+            (0.0, [2.974_994_431_357_405_5, 5.537_746_181_460_179, 0.162_893_762_213_005_36, 1.006_238_451_520_430_2]),
+            (1.5, [-6.534_804_875_504_133, 1.998_507_667_634_624_3, -0.358_933_426_843_904_06, 0.998_691_374_050_889_2]),
+            (4.25, [-2.966_335_968_174_989, -1.859_259_740_722_605_2, -0.100_907_167_151_848_72, 1.003_076_791_799_218_5]),
+            (9.9, [-5.095_502_881_135_531, -1.502_144_180_998_791_4, -0.287_127_406_065_84, 1.003_292_193_865_482]),
+        ] {
+            let got = v(t, 1.0);
+            for i in 0..4 {
+                assert!((got[i] - want[i]).abs() < 1e-9, "t={t} 第 {i} 项漂移: 实得 {} 期望 {}", got[i], want[i]);
+            }
+        }
+        let half = v(1.5, 0.5);
+        for i in 0..3 {
+            assert!((half[i] - v(1.5, 1.0)[i] * 0.5).abs() < 1e-9);
+        }
+        assert!((half[3] - 1.0 - (v(1.5, 1.0)[3] - 1.0) * 0.5).abs() < 1e-9);
     }
 }
 

@@ -7,7 +7,7 @@
 // `local_no_auth` 决定三处界面口径，所以必须**同源**：
 //   ① 侧栏用户块收起「退出登录」（本地模式没有会话可退）；
 //   ② 设置页隐藏「账号」子页（本地模式没有注册/邀请这回事）；
-//   ③ 路由守卫把 `/settings/account` 挡回程序配置页（直接输网址也要挡）。
+//   ③ 路由守卫把 `/settings/account` 挡回设置页第一项（直接输网址也要挡）。
 //
 // `multi_user`（`[auth] multi_user`，默认 false = 单人）决定**多人相关 UI** 的显隐：
 //   ① 设置「系统」页的邀请码 / 账号配额（`InviteManager` / `UserQuotaManager`）；

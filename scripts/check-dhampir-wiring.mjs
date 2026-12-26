@@ -28,12 +28,15 @@ const WEBUI_SRC = join(repo, 'webui/src');
 const DHAMPIR = resolve(repo, '..', 'Dhampir');
 const ENGINE_JS = join(DHAMPIR, 'web/engine.js');
 // ---- 底座 wasm API 版本（形状变更的哨兵；2026-10-01 底座回执 §1 点名要断言）----
-const HOST_API_RS = join(DHAMPIR, 'crates/dhampir-timeline/src/host_api.rs');
+const HOST_API_RS = join(DHAMPIR, 'crates/dhampir-host-protocol/src/lib.rs');
 const PREVIEW_PKG_JS = join(DHAMPIR, 'crates/dhampir-wasm/www/pkg/dhampir_wasm.js');
 const HOST_API_DOC = join(DHAMPIR, 'docs/host-api.md');
 const PREVIEW_VUE = join(WEBUI_SRC, 'components/PolishPreview.vue');
 const TIMELINE_EDITOR = join(WEBUI_SRC, 'components/TimelineEditor.vue');
-const POLISH_VIEW = join(WEBUI_SRC, 'views/PolishView.vue');
+// S5：旧 views/PolishView.vue 已删 —— 新页拆成 PolishWorkbench + usePolishWorkbench + EditorHost。
+const POLISH_VIEW = join(WEBUI_SRC, 'stages/polish/PolishWorkbench.vue');
+const POLISH_WORKBENCH_JS = join(WEBUI_SRC, 'stages/polish/usePolishWorkbench.js');
+const EDITOR_HOST = join(WEBUI_SRC, 'stages/polish/EditorHost.vue');
 /// 精修编辑器的服务端 handler —— **读旁写字幕**那条链住在这里（见 4e-bis）。
 const POLISH_RS = join(repo, 'crates/yekitrim-server/src/api/polish');
 
@@ -181,7 +184,8 @@ for (const p of llmPaths) {
 const PROBE_SUBS_SIGNAL = /props\.persistedSubtitles/
 // 形状探针：健康版里 `toast(...)` 后**紧跟**那条注释（中间只有空白）；
 // 变异版会在这中间塞一句 `previewKey.value++` ⇒ 探针不再命中（这才叫翻面）。
-const PROBE_PREVIEW_REMOUNT = /toast\(jobLabel\(kind\) \+ '完成'\)\s*\/\/ ⚠️ \*\*任务完成后绝不重挂预览\*\*/
+// S5：新页用 v-show + 无 :key 的 EditorHost；previewKey 或给 EditorHost 加 :key 都算重挂。
+const PROBE_PREVIEW_REMOUNT = /previewKey|<EditorHost[\s\S]{0,900}?:key=/
 const PROBE_RELOAD_DEF = /async function reloadDhampirProject\s*\(\)\s*\{/
 const PROBE_RELOAD_WATCH = /watch\(\(\)\s*=>\s*props\.persistedConfig,/
 const PROBE_RELOAD_OPEN = /dhampirEngine\.open\(/
@@ -418,6 +422,8 @@ function fnBodyOf(src, name) {
 {
   const editorSrc = readFileSync(TIMELINE_EDITOR, 'utf8')
   const viewSrc = readFileSync(POLISH_VIEW, 'utf8')
+  const workbenchJs = readFileSync(POLISH_WORKBENCH_JS, 'utf8')
+  const editorHostSrc = readFileSync(EDITOR_HOST, 'utf8')
   const commitBody = fnBodyOf(editorSrc, 'commitEdit')
   // 字体：热重载与首启**两条路都要装字体**（单独读这份，别借上面那个 block 的 `vueSrc` —— 它在那里面）
   const previewSrc = readFileSync(PREVIEW_VUE, 'utf8')
@@ -451,12 +457,12 @@ function fnBodyOf(src, name) {
   );
   // 页面必须把「落盘完成」转成 persistedConfig —— 否则信号发出来了没人接。
   check(
-    /@saved="onEditSaved"/.test(viewSrc) && /persistedCfg\.value = cfg\.value/.test(viewSrc),
-    'PolishView 必须接住 TimelineEditor 的 @saved 并更新 persistedCfg',
+    /@saved="onEditSaved"/.test(viewSrc) && /persistedCfg\.value = cfg\.value/.test(workbenchJs),
+    'PolishWorkbench 必须接住 EditorHost 的 @saved 并更新 persistedCfg',
     '信号发了没人接 = Dhampir 那条腿永远等不到"落盘完成"，又退回"只有后处理跑完才重载"',
   );
   check(
-    /persistedCfg\.value = cfg\.value/.test(viewSrc),
+    /persistedCfg\.value = cfg\.value/.test(workbenchJs),
     'load() 从盘上读回配置后也要同步 persistedCfg（任务完成含 process 的校准结果）',
     '少了这一条，后处理改写的事件就永远进不了引擎',
   );
@@ -504,12 +510,12 @@ function fnBodyOf(src, name) {
     '缺了它：改完字幕预览不刷新 —— 字幕不住 polish.toml，配置子树不会变',
   )
   check(
-    /:persisted-subtitles="persistedSubs"/.test(viewSrc),
-    'PolishView 必须把 persistedSubs 递给预览',
+    /:persisted-subtitles="persistedSubs"/.test(editorHostSrc) && /:persisted-subs="persistedSubs"/.test(viewSrc),
+    'PolishWorkbench → EditorHost → PolishPreview 必须把 persistedSubs 一路递下去',
     '接了一半 = 信号永远是 null，判据看着在、实际不生效',
   )
   check(
-    /persistedSubs\.value = subs\.value/.test(fnBodyOf(viewSrc, 'onEditSaved')),
+    /persistedSubs\.value = subs\.value/.test(fnBodyOf(workbenchJs, 'onEditSaved')),
     '「落盘完成」时才更新 persistedSubs（不能拿未落盘的镜像当磁盘版本）',
     '镜像不算数：那时磁盘上还是旧字幕，重载只会把旧内容再喂一遍',
   )
@@ -524,10 +530,18 @@ function fnBodyOf(src, name) {
   // 刷整页才有新的 wasm 实例 ⇒ 这就是用户看到的"自动刷新后黑屏、手动刷新才正常"。
   // 所以任务完成那条路**不许** bump `previewKey`：刷新交给就地热重载
   //（`after` 里的 `load({silent:true})` → `persistedCfg` → `reloadDhampirProject`）。
+  // S5 改写：新页没有 previewKey；不许重挂的证据 = PolishWorkbench 的 EditorHost 标签不带 :key，
+  // 且源码里不出现 previewKey（任务完成只 silent load + 就地热重载）。
+  const editorHostTag = (viewSrc.match(/<EditorHost\b[\s\S]*?\/>/) || [''])[0]
   check(
-    !PROBE_PREVIEW_REMOUNT.test(fnBodyOf(viewSrc, 'startJob')),
-    'startJob 里不许 bump previewKey（任务完成重挂预览 = 画布被换 ⇒ 底座单例宿主接不上 ⇒ 黑屏）',
+    !PROBE_PREVIEW_REMOUNT.test(viewSrc + workbenchJs) && editorHostTag.length > 0 && !/:key=/.test(editorHostTag),
+    '任务完成 / 换片段都不许重挂预览（无 previewKey，EditorHost 无 :key）',
     '底座没有 detach、wasm 实例是页面级单例；重挂预览必黑，只有整页刷新才恢复',
+  )
+  check(
+    /load\(\{ silent: true \}\)/.test(workbenchJs),
+    '任务完成后的刷新必须是 silent load（不卸载编辑器）',
+    '非静默 load 会把编辑器换成骨架屏，预览与滚动位置全丢',
   )
 
   // ---- 4e-2：**动图直通真的接上了没有**（2026-10-02，host_api v6）----
@@ -684,6 +698,137 @@ function fnBodyOf(src, name) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// 5. 效果词汇 → Dhampir 注册表（S2，2026-12-25）
+//
+// 为什么必须跨仓断言：`spec/effects.json` 是 YekiTrim 的**事件词汇表**权威，
+// 但它产出的 Dhampir `Effect.kind` 必须真的在 Dhampir 的 `dhampir-effects` 注册表里。
+// 两边各写一份清单时，删/改一个 kind 这边不会编译错 —— 只会「转译通过、校验
+// unknown_effect」，而那时画面静默少一个特效。
+//
+// 只认 Dhampir 的唯一来源 `crates/dhampir-effects/src/lib.rs`（不再读 core 的旧路径）：
+//   * 所有 `dhampir_rule.kind` 必须 ∈ REGISTRY；
+//   * 8 个 switch case 里出现的 `kind: '...'` 字面量必须 ∈ REGISTRY，
+//     或者属于**显式非 Effect** 白名单（`image_sequence` 是素材 kind，不是 Effect.kind）。
+//     新 case / 新 kind 不在表里 ⇒ 红，逼着把映射补全。
+// ---------------------------------------------------------------------------
+
+/** 从 dhampir-effects 的源码里读出所有 `EffectSpec.kind`（注释行不算）。 */
+function readDhampirRegistryKinds(text) {
+  const kinds = new Set();
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\s*\/\//.test(line)) continue;
+    for (const m of line.matchAll(/\bkind:\s*"([a-z0-9_]+)"/g)) kinds.add(m[1]);
+  }
+  return kinds;
+}
+
+/** `switch (event.type) { ... }` 的完整文本（按花括号配对找结尾，不依赖行号）。 */
+function switchBlockText(text) {
+  const start = text.indexOf('switch (event.type) {');
+  if (start < 0) return null;
+  let i = text.indexOf('{', start);
+  let depth = 0;
+  for (; i < text.length; i++) {
+    const c = text[i];
+    const next = text[i + 1];
+    if (c === '/' && next === '/') { i = text.indexOf('\n', i); if (i < 0) break; continue; }
+    if (c === '/' && next === '*') { i = text.indexOf('*/', i + 2) + 1; continue; }
+    if (c === '"' || c === "'" || c === '`') {
+      const quote = c; i++;
+      while (i < text.length) {
+        if (text[i] === '\\') { i += 2; continue; }
+        if (text[i] === quote) break;
+        i++;
+      }
+      continue;
+    }
+    if (c === '{') depth++;
+    else if (c === '}') { depth--; if (depth === 0) return text.slice(start, i + 1); }
+  }
+  return null;
+}
+
+/** 跨仓 kind 映射的失败清单（空 = 通过）。抽成纯函数，自检可拿变异输入翻面。 */
+function dhampirEffectKindProblems(registryKinds, vocab, translator) {
+  const problems = [];
+  let ruleKinds = 0;
+  for (const effect of vocab.effects ?? []) {
+    const kind = effect.dhampir_rule?.kind;
+    if (typeof kind !== 'string' || kind.length === 0) continue;
+    ruleKinds += 1;
+    if (!registryKinds.has(kind)) {
+      problems.push(`spec/effects.json 的 ${effect.id}.dhampir_rule.kind="${kind}" 不在 Dhampir REGISTRY 里`);
+    }
+  }
+  if (ruleKinds === 0) problems.push('spec/effects.json 里读不到任何 dhampir_rule.kind（判据会空转）');
+
+  // 8 个 switch case → 产出的 Dhampir Effect.kind（空 = 这条 case 走关键帧/素材/音轨，不发 Effect）。
+  const CASE_KINDS = {
+    camera: [],
+    shake: [],
+    sticker: [],
+    element: [],
+    sfx: [],
+    overlay: ['overlay'],
+    pulse: [],
+    blur: ['gaussian_blur'],
+  };
+  // case 里 `kind:` 也可能是**素材/轨道 kind**，不是 Effect.kind —— 显式白名单，不许悄悄扩。
+  const NON_EFFECT_KINDS = new Set(['image_sequence']);
+
+  const switchText = switchBlockText(translator);
+  if (!switchText) {
+    problems.push('找不到 switch (event.type) 块 —— 转译器的事件派发改了形状，请更新这条跨仓判据');
+    return problems;
+  }
+  const matches = [...switchText.matchAll(/^ {8}case '([a-z_]+)': \{/gm)];
+  const gotCases = matches.map((m) => m[1]);
+  if (gotCases.join(',') !== Object.keys(CASE_KINDS).join(',')) {
+    problems.push(
+      `switch 的 case 集合变了：实得 [${gotCases.join(', ')}]，期望 [${Object.keys(CASE_KINDS).join(', ')}]` +
+        ' —— 新 case 的产出 kind 要补进 CASE_KINDS 并在 Dhampir REGISTRY 里登记',
+    );
+  }
+  for (let i = 0; i < matches.length; i++) {
+    const name = matches[i][1];
+    const blockText = switchText.slice(matches[i].index, i + 1 < matches.length ? matches[i + 1].index : switchText.length);
+    const literals = [...new Set([...blockText.matchAll(/\bkind:\s*'([a-z0-9_]+)'/g)].map((m) => m[1]))];
+    const declared = CASE_KINDS[name] ?? [];
+    for (const kind of declared) {
+      if (!literals.includes(kind)) problems.push(`case '${name}' 声明产出 ${kind}，但源码里找不到 kind: '${kind}'`);
+      if (!registryKinds.has(kind)) problems.push(`case '${name}' 的 ${kind} 不在 Dhampir REGISTRY 里`);
+    }
+    for (const kind of literals) {
+      if (NON_EFFECT_KINDS.has(kind) || declared.includes(kind)) continue;
+      problems.push(`case '${name}' 里的 kind '${kind}' 既不在 Dhampir REGISTRY、也不在非 Effect 白名单里`);
+    }
+  }
+  return problems;
+}
+
+if (existsSync(DHAMPIR)) {
+  const EFFECTS_LIB = join(DHAMPIR, 'crates/dhampir-effects/src/lib.rs');
+  if (!existsSync(EFFECTS_LIB)) {
+    console.log(`（提示：没找到 ${EFFECTS_LIB} —— 跳过"效果 kind 落注册表"那一段）`);
+  } else {
+    const registryKinds = readDhampirRegistryKinds(readFileSync(EFFECTS_LIB, 'utf8'));
+    check(
+      registryKinds.size === 16,
+      `能从 dhampir-effects 的 REGISTRY 读出 16 个 kind（实得 ${registryKinds.size}）`,
+      'REGISTRY 源改路径 / 改了常量形状时这里读不到；不要让它静默变成空集',
+    );
+    const vocab = JSON.parse(readFileSync(join(repo, 'spec/effects.json'), 'utf8'));
+    const translator = readFileSync(join(repo, 'tools/polish-to-dhampir.mjs'), 'utf8');
+    const problems = dhampirEffectKindProblems(registryKinds, vocab, translator);
+    check(
+      problems.length === 0,
+      'YekiTrim 的 dhampir_rule.kind 与 8 个 switch case 的 kind 都落在 Dhampir REGISTRY',
+      problems.join('\n    '),
+    );
+  }
+}
+
 // ---- 自证：把几处关键字符串真改一遍，上面的判据必须打红 ----
 //
 // **一条不会红的检查等于没检查**。这条规矩在这个脚本上有过教训：新加的四条判据第一版
@@ -704,8 +849,6 @@ if (SELF_TEST) {
     ['[变异] 热重载不装字体', '    await ensureProjectFonts(project)' + "\n" + '    const tb = project.timeline.timebase', '    const tb = project.timeline.timebase', PROBE_RELOAD_FONT],
     // 4f：指纹里去掉字幕信号（退回"改字幕不刷新"那版）
     ['[变异] 指纹里去掉字幕信号', 'props.persistedSubtitles,', '', PROBE_SUBS_SIGNAL],
-    // 4g：任务完成又去重挂预览（退回"LLM 剪辑后黑屏、F5 才好"那版）
-    ['[变异] 任务完成重挂预览', "toast(jobLabel(kind) + '完成')", "toast(jobLabel(kind) + '完成'); previewKey.value++", PROBE_PREVIEW_REMOUNT],
   ]
   const editorText = readFileSync(TIMELINE_EDITOR, 'utf8')
   let bad = 0
@@ -736,12 +879,42 @@ if (SELF_TEST) {
     if (flipped) console.log('  ✓ ' + label + ' → 判据翻面')
     else { console.error('  ✗ ' + label + ' → 判据**没有**翻面（这条判据是空转的）'); bad += 1 }
   }
+  // S5 4g 自证：给 EditorHost 加 :key / 插入 previewKey 都必须被 PROBE_PREVIEW_REMOUNT 抓住。
+  {
+    const viewText = readFileSync(POLISH_VIEW, 'utf8')
+    const mutated = viewText.replace('<EditorHost', '<EditorHost\n              :key="clipName"')
+    const flipped = mutated !== viewText && PROBE_PREVIEW_REMOUNT.test(mutated) && !PROBE_PREVIEW_REMOUNT.test(viewText)
+    if (flipped) console.log('  ✓ [变异] 给 EditorHost 加 :key（重挂预览）→ 判据翻面')
+    else { console.error('  ✗ [变异] 给 EditorHost 加 :key → 判据没有翻面'); bad += 1 }
+    const wbText = readFileSync(POLISH_WORKBENCH_JS, 'utf8')
+    const mutated2 = wbText + '\npreviewKey.value++\n'
+    if (PROBE_PREVIEW_REMOUNT.test(mutated2) && !PROBE_PREVIEW_REMOUNT.test(wbText)) {
+      console.log('  ✓ [变异] 插入 previewKey 重挂机制 → 判据翻面')
+    } else { console.error('  ✗ [变异] 插入 previewKey → 判据没有翻面'); bad += 1 }
+  }
+  // 跨仓 kind 映射：从注册表删 gaussian_blur → 判据必须点名翻面。
+  {
+    const rsText = readFileSync(join(DHAMPIR, 'crates/dhampir-effects/src/lib.rs'), 'utf8');
+    const vocab = JSON.parse(readFileSync(join(repo, 'spec/effects.json'), 'utf8'));
+    const translator = readFileSync(join(repo, 'tools/polish-to-dhampir.mjs'), 'utf8');
+    const kinds = readDhampirRegistryKinds(rsText);
+    const good = dhampirEffectKindProblems(kinds, vocab, translator);
+    const mutated = new Set(kinds);
+    mutated.delete('gaussian_blur');
+    const flipped = dhampirEffectKindProblems(mutated, vocab, translator);
+    if (good.length === 0 && flipped.some((p) => p.includes('gaussian_blur'))) {
+      console.log('  ✓ [变异] 从注册表删 gaussian_blur → 跨仓 kind 判据翻面');
+    } else {
+      console.error('  ✗ [变异] 跨仓 kind 判据没有翻面');
+      bad += 1;
+    }
+  }
   if (bad > 0) {
     console.error('');
     console.error('✗ 自证失败：有判据抓不住它该抓的回归');
     process.exit(1);
   }
-  console.log('✓ 自证：' + cases.length + ' 处变异全部被判据抓住');
+  console.log('✓ 自证：' + (cases.length + 3) + ' 处变异全部被判据抓住');
 }
 if (failures.length > 0) {
   console.error('✗ Dhampir 接线检查未通过：\n');

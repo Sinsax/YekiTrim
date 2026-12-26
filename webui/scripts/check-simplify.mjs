@@ -13,10 +13,10 @@
 //   ③ advancedOnly 的 anchor 必须位于 <details> 块内；非 advanced 落在 <details> 里只告警。
 //   ④ 每面 firstScreen 数 ≤ budget；能力总数 ≥ floor（棘轮：删能力要显式改清单）。
 //   ⑤ webui/src 里的每个 data-cap 都必须在清单里（防"新控件没登记 ⇒ 门禁看不见"）。
-//   ⑥ /models 必须 redirect 到 /workbench（模型已搬到首页运行状况）。
+//   ⑥ S5 起旧 redirect（/models 等）必须为 0；新 stage-* 路由齐全且带 meta.stage（不兼容旧版）。
 //
 // 这个脚本零依赖、不 import 应用模块、不写盘；`--mutate` 只改内存里的字符串。
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -99,17 +99,31 @@ function routeExists(name) {
 for (const [key, s] of Object.entries(manifest.surfaces || {})) {
   check(`surface ${key} 的 route 存在：${s.route}`, routeExists(s.route))
 }
-check('/models redirect 到 /workbench', /path:\s*'\/models',\s*redirect:\s*'\/workbench'/.test(router))
+
+// S5 路由收口：旧「/models redirect 到 /workbench」判据已过时（S5 明确不兼容旧路由）。
+// 等价新判据 = 旧 redirect / 旧 name / 旧视图文件全为 0；新 stage-* 路由齐全且带 meta.stage。
+const oldRouteRe = /project-(prepare|slices|polish)|project-polish-clip|path:\s*'\/models'|path:\s*'\/jobs'|path:\s*'\/projects'|path:\s*'\/polish'/
+check('旧路由 / 旧 redirect 已清空（S5 不兼容旧版）', !oldRouteRe.test(router))
+const stageRouteNames = ['stage-prepare', 'stage-slices', 'stage-polish', 'stage-polish-edit', 'stage-polish-cover', 'stage-polish-export']
+check('新 stage-* 路由齐全（prepare/slices/polish/edit/cover/export）',
+  stageRouteNames.every((n) => new RegExp("name:\\s*'" + n + "'").test(router)))
+check('stage 路由都带 meta.stage（面包屑/页签唯一来源）',
+  /meta: \{ stage: 'prepare' \}/.test(router) && /meta: \{ stage: 'slices' \}/.test(router) && /meta: \{ stage: 'polish' \}/.test(router))
+check('旧视图文件已删除（PolishView / PrepareView / ProjectSlicesView）',
+  ['PolishView.vue', 'PrepareView.vue', 'ProjectSlicesView.vue'].every((f) => !existsSync(join(ROOT, 'webui/src/views', f))))
 
 // 出片页：**2026-11-13 起只有精修一种模式**（用户口径「不留快速切片」）。
 // 这一组断言的方向因此反过来：谁把 quick 模式加回来，谁就红。
 const uiSource = read('webui/src/stores/ui.js')
-const polishView = read('webui/src/views/PolishView.vue')
+const polishView = read('webui/src/stages/polish/PolishWorkbench.vue')
 check('出片页没有快速模式（无 quick-col 子树）', !/quick-col/.test(polishView))
 check('出片页没有模式分段控件（polish.quick-mode 锚点已删）', !/polish\.quick-mode/.test(polishView))
 check('出片页没有 ?mode=pro 覆盖入口', !/route\.query\.mode/.test(polishView))
 check('ui store 不再持久化出片模式', !/yekitrim\.polish\.mode/.test(uiSource) && !/setPolishMode/.test(uiSource))
-check('?list=1 列表模式仍在', /route\.query\.list\s*===\s*'1'/.test(polishView))
+
+// S5：?list=1 列表模式随旧 PolishView 删除 —— 新页用左 rail（ClipRail）选片段。
+check('?list=1 旧列表模式已删除（新页无 route.query.list）', !/route\.query\.list/.test(polishView))
+check('新页用 ClipRail 选片段（stage-polish-edit 路由）', /<PolishRail/.test(polishView) && /stage-polish-edit/.test(polishView))
 
 // 运行期页面探针：只测精修编辑器这一条路径。
 const pageGate = read('webui/scripts/check-polish-page-loads.mjs')
@@ -242,6 +256,8 @@ if (MUTATE) {
   check('[自证] 复制锚点 → 2', countAnchor(good + good, 'data-cap="a.b"') === 2)
   check('[自证] details 内识别为 true', insideDetails(good, 'data-cap="a.b"'))
   check('[自证] details 外识别为 false', !insideDetails(bad, 'data-cap="a.b"'))
+  check('[自证] 插回旧 project-polish 路由 ⇒ 旧路由判据翻面', oldRouteRe.test(router + "\nname: 'project-polish'"))
+  check('[自证] 旧 ?list=1 写法 ⇒ 列表模式判据翻面', /route\.query\.list/.test("route.query.list === '1'"))
 }
 
 console.log(failed ? `\n✗ ${failed} 条不通过` : `\n✓ check-simplify 全过（phase=${phaseArg}）`)
